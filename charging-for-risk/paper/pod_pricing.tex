@@ -29,7 +29,7 @@
 \newcommand{\Var}{\mathrm{Var}}
 \newcommand{\Cov}{\mathrm{Cov}}
 
-\title{Charging for Risk: A G-SIB-Style Cost-of-Capital Framework for Trading Pods\thanks{A first version of this paper was written in July 2026. All errors are my own. The numbers in Section~\ref{sec:illustration} are illustrative and are not drawn from any firm's data.}}
+\title{Charging for Risk: A G-SIB-Style Cost-of-Capital Framework for Trading Pods\thanks{A first version of this paper was written in July 2026. All errors are my own. The calibration in Appendix~\ref{sec:illustration} and the simulation in Section~\ref{sec:regimes} are illustrative and are not drawn from any firm's data.}}
 \author{Yasanji Ratnaike\\[2pt]
 \small Independent Researcher, London\\
 \small \href{mailto:yasanji@icloud.com}{yasanji@icloud.com}}
@@ -39,11 +39,11 @@
 \maketitle
 
 \begin{abstract}
-\noindent Multi-strategy hedge funds, decentralised lending protocols and bank trading floors share a common structure: a central platform supplies risk capital to semi-autonomous trading pods, each pod absorbs a first loss, and the platform bears the tail. The charge for that capital has to recover the platform's cost, steer what pods do and reward pods that manage risk well. A flat charge fails on all three counts, because it pays pods to take more risk than is efficient and drives the safest pods away until the pool unravels. The paper's main contribution concerns the systemic part of the charge. I show that, under a linear factor structure, a pod's contribution to platform risk takes the form of the indicator-based score used to identify global systemically important banks. Each channel is weighted by its share of platform variance, so the regulators' equal weights are a special case, and where channels differ an equal-weight surcharge underprices the channels that drive most platform risk. I then examine where this mapping holds and where it fails in four cases: hedging pods whose weights turn negative, jumps and first-loss buffers that a linear score misses, snapshot measurement that invites window dressing, and crowding into common trades. For crowding, only a contribution-based charge makes pods bear the full cost, and a model of repricing shows that the optimal speed balances discipline before a stress against fire sales during it. Using 13 lending markets on the Morpho Blue protocol between August 2025 and December 2026, I find that risk-based charges estimated only from earlier prices rank the markets by their later gap losses, with a rank correlation of 0.97. The rates the markets actually charged did not follow this ordering. The highest rates were paid in markets with no measured gap risk, where borrower positions sat closest to liquidation.
+\noindent Multi-strategy hedge funds, decentralised lending protocols and bank trading floors share a common structure: a central platform supplies risk capital to semi-autonomous trading pods, each pod absorbs a first loss, and the platform bears the tail. The charge for that capital has to recover the platform's cost, steer what pods do and reward pods that manage risk well. I show that, under a linear factor structure, a pod's contribution to platform risk takes the form of the indicator-based score used to identify global systemically important banks, with each channel weighted by its share of platform variance. The regulators' equal weights are a special case, and where channels differ they underprice the channels that drive most platform risk. I then show where this mapping fails and how the charge can be gamed. Hedges carry negative weights, first-loss buffers and jumps make the platform's losses asymmetric, measurement on a single date invites window dressing, and a surcharge on each pod's own score rewards splitting one strategy into several pods, which only scoring the consolidated strategy prevents. Only a contribution-based charge makes pods bear the full cost of crowding, the optimal speed of repricing balances discipline before a stress against fire sales during it, and a charge estimated from a rolling window lags crowding as it builds. In a simulated platform of ten pods with jumps, stop-outs and fire sales, pods facing a flat charge carry 1.84 times the efficient exposure to a crowded trade. A contribution-based charge recovers 96\% of the surplus lost, and a small surcharge on crowded exposure recovers the rest. A short illustration from on-chain lending shows the cost of a charge that ignores risk: risk-based charges estimated from earlier prices rank 13 Morpho Blue markets by their later gap losses, while the rates those markets charged do not.
 \end{abstract}
 
 \medskip
-\noindent\textbf{Keywords:} cost of capital; risk-based pricing; systemic risk; G-SIB; crowding; window dressing; multi-strategy funds; decentralised lending
+\noindent\textbf{Keywords:} cost of capital; risk-based pricing; systemic risk; G-SIB; crowding; window dressing; fire sales; multi-strategy funds; decentralised lending
 
 \noindent\textbf{JEL:} G21, G23, G32, D82
 
@@ -55,11 +55,15 @@ Several parts of the financial system organise trading around pods. In a multi-s
 
 This paper is about the cost of supplying that capital and how to charge for it. The platform funds the capital, holds a buffer against the tail and carries the risk that several pods lose at once. It recovers that cost through a charge, which may be a funding rate, a pass-through of platform expenses or an internal capital charge. In practice the charge is often flat, with one rate for every pod or a uniform capital ratio on every allocation. A charge should recover the platform's cost, control what pods do, and reinforce good risk management by rewarding pods that lower the platform's cost. Under a flat charge the conservative pods pay for the risky ones, every pod is paid to take on risk whose tail the platform carries, and a pod that hedges or diversifies sees no benefit.
 
-The first part of the argument draws on results from the existing literature. Limited liability makes a pod's position a call option on its book, so a flat charge invites risk-shifting \citep{jensen1976,merton1974}, and a charge that does not separate safe from risky pods drives the safe ones out \citep{akerlof1970,rothschild1976,stiglitz1981}. Charging each position for its marginal contribution to the risk of the whole book fixes both, in line with \citet{froot1998} and the Euler allocation of risk capital \citep{tasche1999,denault2001}. I set these results out briefly in Sections~\ref{sec:flat} and~\ref{sec:charge}, with proofs in the Appendix.
+The paper belongs to the literature on risk capital inside financial firms. \citet{merton1993} define the risk capital of a business as the cost of insuring its net assets against loss, and \citet{froot1998} show that a firm facing costly external finance should charge each activity for its contribution to firm-wide risk. \citet{tasche1999} and \citet{denault2001} show that Euler contributions divide a coherent risk measure exactly among the parts of a portfolio, and \citet{erel2015} show that allocating risk capital at the margin prevents risk-shifting. \citet{stoughton2007} treat capital allocation as a mechanism for division managers with private information. These papers take the portfolio as given, or study one division's choice at a time. In the setting here, the parts of the portfolio are pods that choose their own risk under limited liability and interact through common exposures and fire sales. The platform that charges them also has to decide what to measure, on which dates, at what level of aggregation and how often to update the charge, and each of these choices changes what pods do. The results on flat charges in Sections~\ref{sec:flat} and~\ref{sec:charge} restate known logic in this setting \citep{jensen1976,merton1974,akerlof1970,rothschild1976,stiglitz1981} and serve as the benchmark for what follows.
 
-The main contribution is in Section~\ref{sec:systemic}, which deals with the systemic part of the charge: the part that prices what a pod adds to the platform's aggregate risk. Regulators price systemic importance for banks with the indicator-based method of the Basel Committee. Each bank's shares of a set of aggregate indicators are combined, with equal weights across five categories, into a score that determines a capital surcharge \citep{bcbs2018}. Related measures of an institution's contribution to system-wide losses include the marginal expected shortfall of \citet{acharya2017} and CoVaR \citep{adrian2016}. I show that under a linear factor structure a pod's contribution to platform risk takes this form, with each channel weighted by its share of platform variance. The result links the indicator-based score directly to marginal risk contributions. It gives a G-SIB-style surcharge a theoretical basis inside a platform, and it shows that equal weights are a misspecified prior that holds only when every channel contributes equally to aggregate risk. Where they do not, an equal-weight surcharge underprices exposure to the channels that drive most of the platform's risk and so pushes pods towards them. The rest of Section~\ref{sec:systemic} tests the mapping in four cases a platform would face. These are hedging pods whose weights turn negative, jumps and first-loss buffers that a linear score misses, snapshot measurement that invites window dressing, and crowding. For crowding, I show that only a contribution-based charge makes pods bear the full cost of loading on a common trade. Section~\ref{sec:repricing} turns to repricing and procyclicality. It includes a model in which the platform chooses how fast to reprice, while pods choose how much risk to take and how much to sell in a stress, and Section~\ref{sec:illustration} calibrates a three-pod example in which the core charges are computed from the model and a small set of stated add-ons.
+The paper makes four contributions. The first, in Section~\ref{sec:gsib}, concerns the systemic part of the charge, the part that prices what a pod adds to the platform's aggregate risk. Regulators price systemic importance for banks with the indicator-based method of the Basel Committee, which combines each bank's shares of a set of aggregate indicators, with equal weights across five categories, into a score that sets a capital surcharge \citep{bcbs2018}. Related measures of an institution's contribution to system-wide losses include the marginal expected shortfall of \citet{acharya2017} and CoVaR \citep{adrian2016}. I show that under a linear factor structure a pod's contribution to platform risk takes the form of this score, with each channel weighted by its share of platform variance. Equal weights are therefore a special case, and where channels differ an equal-weight surcharge underprices the channels that drive most platform risk and pushes pods towards them.
 
-Section~\ref{sec:defi} compares the framework with data from the Morpho Blue lending protocol. On this protocol, each market lends against a single collateral asset, borrowers' equity below the liquidation threshold acts as first-loss capital, and rates are set by a utilisation rule that ignores collateral risk. I estimate risk-based charges for 13 markets using only prices from before August 2025 and compare them with what happened over the following 16 months, during which BTC and ETH fell by more than half. The ex-ante charges rank the markets by their later gap losses, with a rank correlation of 0.97 across three collateral types, while the rates the markets charged are negatively related to those losses. Markets lending against yield-bearing tokens charged the highest rates and showed no gap loss, although their borrowers sit far closer to liquidation than borrowers against BTC and ETH. Their premiums would require implausibly high depeg probabilities to be explained by expected loss.
+The second contribution is to show where this mapping fails and what should replace it. A hedging pod's weight turns negative, which a template of gross indicators cannot express, and first-loss buffers and jumps make the platform's loss asymmetric in a way that a linear score misses. The charge can also be gamed in two ways. Measured on a single date, it invites window dressing, and set in buckets on each pod's own score, it rewards a team for splitting one strategy into several smaller pods. Averaging over time removes the first, and only scoring the consolidated strategy removes the second.
+
+The third contribution concerns how the charge behaves over time. Only a charge built on contributions makes pods bear the full cost of crowding into a common trade. The optimal speed of repricing balances discipline before a stress against fire sales during it, and I derive the averaging window that achieves that balance. A charge estimated from a rolling window of past data also lags crowding as it builds and overcharges a trade that has just failed, and the window that minimises this error depends on how fast crowding builds and how noisy tail estimates are.
+
+The fourth contribution, in Section~\ref{sec:regimes}, compares four charging rules in a simulated platform of ten pods. Each pod chooses its exposure to a crowded trade under limited liability, and the platform faces jumps, stop-outs and fire sales that the propositions treat separately. All four rules recover the platform's full cost in aggregate, so they differ only in how they divide it. Under a flat charge pods carry almost twice the crowded exposure a planner would choose. Charges based on each pod's own risk or on its contribution to platform risk recover more than 90\% of the surplus lost under a flat charge. A small crowding surcharge on top of the contribution charge recovers the rest, because neither of the other rules prices the losses that fire sales impose on other pods. Section~\ref{sec:defi} gives a short illustration from on-chain lending, where rates are set by a rule that ignores collateral risk, and a companion paper tests the same question across the full Morpho Blue protocol \citep{ratnaike2026}.
 
 \section{Setting}\label{sec:model}
 
@@ -98,7 +102,7 @@ If the platform sets a flat charge equal to the average cost of the pods that pa
 Otherwise the low-risk pods leave and the flat charge rises to $k_H$. Under a risk-based charge both types stay for any $\tau \ge 0$.
 \end{proposition}
 
-Condition~\eqref{eq:unravel} says that the pool holds only while the safe pods' overpayment is smaller than their cost of leaving. As the gap between types widens, or as outside funding becomes easier to obtain, the safest pods leave first. With more types the same step repeats, and full unravelling to the riskiest type follows when the friction $\tau$ is small relative to the gaps between adjacent types, as in \citet{akerlof1970}. With larger frictions the process stops partway, leaving a pool of the riskier types. The illustration in Section~\ref{sec:illustration} follows the sequence to the end. A platform left with its riskiest pods may also find that its own funders are the least patient \citep{diamond1983}, an effect outside the model that works in the same direction.
+Condition~\eqref{eq:unravel} says that the pool holds only while the safe pods' overpayment is smaller than their cost of leaving. As the gap between types widens, or as outside funding becomes easier to obtain, the safest pods leave first. With more types the same step repeats, and full unravelling to the riskiest type follows when the friction $\tau$ is small relative to the gaps between adjacent types, as in \citet{akerlof1970}. With larger frictions the process stops partway, leaving a pool of the riskier types. The illustration in Appendix~\ref{sec:illustration} follows the sequence to the end. A platform left with its riskiest pods may also find that its own funders are the least patient \citep{diamond1983}, an effect outside the model that works in the same direction.
 
 \section{The risk-based charge}\label{sec:charge}
 
@@ -150,12 +154,12 @@ A rebate should be paid only on hedges the platform can verify. A hedge held off
 
 Proposition~\ref{prop:gsib} assumes normal factors, but heavy tails alone do not break it. For any elliptical distribution, including the heavy-tailed Student~$t$, the Euler contributions of a positively homogeneous, translation-invariant risk measure are proportional to covariance contributions \citep{mcneil2015}, so the indicator form and the variance-share weights carry over. The equivalence fails under asymmetry, and platforms have two sources of it. First-loss buffers make the platform's loss on each pod an option on the pod's book, convex in co-movement, so small losses are absorbed by the pod and large ones pass to the platform. Crowded positions add jumps, liquidation cliffs at which many pods sell together, so the losses that matter are skewed and arrive in the tail.
 
-The calibration of Section~\ref{sec:illustration} shows how far the linear score drifts. Table~\ref{tab:linear} compares four measures of each pod's systemic share. An indicator score on gross factor exposure, the closest analogue of the G-SIB method, gives the conservative pod A 13.5\% of systemic risk. Its contribution to the platform's tail loss is 0.6\%, because its first-loss capital absorbs almost every loss. Adding the crowding shock as a second, equally weighted indicator moves pod C ahead of pod B, in line with the tail measure, but still leaves A at 12.3\%. A volatility-based contribution computed on the platform's actual shortfall gives 0.4\%, 49.6\% and 50.0\%, close to the tail measure, but treats pods B and C as nearly equal. Only the tail contribution separates them: C, the larger book with the more illiquid crowded exposure, carries 51.5\% of the platform's tail loss against B's 48.0\%.
+The calibration of Appendix~\ref{sec:illustration} shows how far the linear score drifts. Table~\ref{tab:linear} compares four measures of each pod's systemic share. An indicator score on gross factor exposure, the closest analogue of the G-SIB method, gives the conservative pod A 13.5\% of systemic risk. Its contribution to the platform's tail loss is 0.6\%, because its first-loss capital absorbs almost every loss. Adding the crowding shock as a second, equally weighted indicator moves pod C ahead of pod B, in line with the tail measure, but still leaves A at 12.3\%. A volatility-based contribution computed on the platform's actual shortfall gives 0.4\%, 49.6\% and 50.0\%, close to the tail measure, but treats pods B and C as nearly equal. Only the tail contribution separates them: C, the larger book with the more illiquid crowded exposure, carries 51.5\% of the platform's tail loss against B's 48.0\%.
 
 \begin{table}[t]
 \centering
 \small
-\caption{Four measures of each pod's systemic share, in percent, for the calibration of Section~\ref{sec:illustration}. Indicator scores use gross exposures, as the G-SIB method does. The volatility and tail contributions are computed on the platform's shortfall, after first-loss capital. The tail contribution is the systemic score reported in Table~\ref{tab:results}.}
+\caption{Four measures of each pod's systemic share, in percent, for the calibration of Appendix~\ref{sec:illustration}. Indicator scores use gross exposures, as the G-SIB method does. The volatility and tail contributions are computed on the platform's shortfall, after first-loss capital. The tail contribution is the systemic score reported in Table~\ref{tab:results}.}
 \label{tab:linear}
 \begin{tabular}{lccc}
 \toprule
@@ -175,7 +179,19 @@ Computed on the platform's shortfall after first-loss capital, a linear score ra
 
 Following the G-SIB approach, the platform holds additional capital against pods with high scores. Let $h(S_i)$ be the surcharge as a fraction of pod $i$'s contribution to platform capital, so that the systemic part of the charge is $\kappa\, h(S_i)$ times that contribution. The surcharge should be convex in concentration, because the cost of unwinding a pod rises more than proportionally with its size relative to the platform. A large pod's positions cannot be absorbed by the other pods or sold quickly without moving prices, which is the substitutability concern of the G-SIB framework applied internally.
 
-The G-SIB method assigns surcharges in buckets, which creates a cliff at each threshold. In the illustration, pod B's score of 48.0\% sits just above a threshold at 45\%. With its contribution unchanged, a fall in score to just under 45\% would halve its surcharge, from 1.54 to 0.77 percentage points. A smooth, convex $h$ removes the cliff and gives a pod a steady incentive to reduce concentration at every score. The cost is greater sensitivity to the risk model, since every change in the estimated contribution moves the charge and gives pods more to dispute.
+The G-SIB method assigns surcharges in buckets, which creates a cliff at each threshold. In the calibration of Appendix~\ref{sec:illustration}, pod B's score of 48.0\% sits just above a threshold at 45\%. With its contribution unchanged, a fall in score to just under 45\% would halve its surcharge, from 1.54 to 0.77 percentage points. A smooth, convex $h$ removes the cliff and gives a pod a steady incentive to reduce concentration at every score. The cost is greater sensitivity to the risk model, since every change in the estimated contribution moves the charge and gives pods more to dispute.
+
+A surcharge on each pod's own score can also be lowered without any change in risk, by splitting. The G-SIB score is computed for the consolidated banking group, but a platform that scores pods as organisational units lets a team divide one strategy into several sub-pods. Write $S_i$ for pod $i$'s share of platform capital and $K$ for the platform's total capital charge, so that the systemic part of the pod's charge is $h(S_i)\,S_i K$, with $h$ non-decreasing. Suppose the pod divides its book into sub-books with shares $S_i^{(1)},\dots,S_i^{(m)}$ that sum to $S_i$, as the Euler contributions of their positions do (Lemma~\ref{lem:euler}), and that each sub-book is scored on its own share. Its positions and first-loss capital are unchanged.
+
+\begin{proposition}[Splitting lowers a surcharge on the pod's own score]\label{prop:split}
+(i) The platform's loss, its capital and the pod's capital charge are unchanged by the split. (ii) For any non-decreasing $h$, the systemic surcharge falls by
+\[
+K\sum_{j=1}^m S_i^{(j)}\big[h(S_i) - h(S_i^{(j)})\big] \;\ge\; 0 .
+\]
+(iii) If $h$ jumps by $\Delta > 0$ at a threshold $\tau \le S_i$ and every sub-book's share is below $\tau$, the surcharge falls by at least $\Delta\, S_i K$. If $h$ is continuous, the fall is continuous in the shares and tends to zero as the largest sub-book's share tends to $S_i$. (iv) If every sub-book is charged at the rate $h(\cdot)$ of the consolidated share of all sub-books under common control, the split leaves the surcharge unchanged.
+\end{proposition}
+
+A split changes the record and not the risk. The positions that the platform would have to unwind in a stress are the same, so the substitutability concern that justifies a convex surcharge is unaffected, yet the charge falls. A smooth $h$ reduces the gain but does not remove it, because any increasing rate applied to smaller shares produces a smaller charge. In the calibration, splitting pod B into two halves with shares of 24.0\% moves each half into the bucket between 15\% and 30\%, and the systemic surcharge falls from 1.54 to 0.31 percentage points with no change in any position. The remedy is to score the consolidated strategy, combining sub-books that share a team, a risk owner or a large overlap in holdings, as the G-SIB framework consolidates at the level of the group. On a lending protocol a borrower can split a position across wallets at no cost and the protocol cannot see common control, so a surcharge on each borrower's share cannot be enforced there. It has to be set at the level of the market or the collateral asset, where splitting changes nothing.
 
 A charge set on a single measurement can also be gamed, whatever the shape of $h$. Suppose the period has $n$ dates, and on each date the pod chooses its exposure $x_t \in [0, \bar x]$, earning $\beta$ per unit and imposing a true cost of $\gamma$ per unit on the platform. If the pod reduces its exposure below $\bar x$ on a date, it pays a fixed adjustment cost $\delta > 0$ for that date, standing for transaction costs and lost carry, in addition to forgoing the earnings on the exposure it cuts. The platform charges $\gamma$ per unit per date on measured exposure. It measures exposure in one of three ways: a snapshot on a date $T \in \{1,\dots,n\}$ known in advance, the average over all dates, or a date drawn at random after the period.
 
@@ -225,7 +241,7 @@ Surcharge shape & Smooth and convex, on time-averaged scores & Smooth, averaged 
 
 The framework reads the charge from the same whole-book stress run that sizes the platform's capital, so the charge and the buffer are two readings of one measurement. The buffer absorbs the rare severe loss, while the charge shapes behaviour on every ordinary day, and this section asks how often the reading should be taken.
 
-Table~\ref{tab:regimes} replays the calibration in a calm regime and a stressed one. In the stressed regime, factor volatility rises to 15\% and the crowding shock becomes three times as likely. Risk-based charges for pods B and C nearly double, to 22.8\% and 19.1\%, while pod A's rises only from 4.55\% to 4.80\%. A platform that kept its calm-period charges through the stress would earn 3.1\% above the risk-free rate on its capital, against the 10\% it requires. Infrequent repricing therefore leaves a basis between the charge and current risk. Pods can exploit it by adding risk between readings, and it becomes unrecovered cost in the conditions in which losses arrive.
+Table~\ref{tab:regimes} replays the calibration of Appendix~\ref{sec:illustration} in a calm regime and a stressed one. In the stressed regime, factor volatility rises to 15\% and the crowding shock becomes three times as likely. Risk-based charges for pods B and C nearly double, to 22.8\% and 19.1\%, while pod A's rises only from 4.55\% to 4.80\%. A platform that kept its calm-period charges through the stress would earn 3.1\% above the risk-free rate on its capital, against the 10\% it requires. Infrequent repricing therefore leaves a basis between the charge and current risk. Pods can exploit it by adding risk between readings, and it becomes unrecovered cost in the conditions in which losses arrive.
 
 \begin{table}[t]
 \centering
@@ -271,128 +287,86 @@ Two forces set the answer, and the first is that fast repricing makes pods sell 
 
 The result connects the two uses of averaging in the paper. Proposition~\ref{prop:window} shows that averaging removes the incentive to window dress, and Proposition~\ref{prop:speed} shows that it also limits fire sales, at the cost of weaker discipline before a stress. A platform therefore has reason to average, and the length of the window should be set by how crowded its pods are and how strongly they respond to the expected cost of a stress. In this model the shortfall the platform bears during slow repricing is a transfer to pods. If covering it requires raising capital at a cost, the optimal pass-through rises further towards one.
 
-\section{A calibrated illustration}\label{sec:illustration}
+\subsection{Estimating the charge}\label{sec:estimation}
 
-I calibrate a platform with three contrasting pods. Funding, expected loss, marginal capital and the systemic surcharge are computed from the model, and the smaller add-ons in Appendix~\ref{app:calib} are set by assumption. Pod A is a conservative allocator with a liquid, lightly levered book. Pod B runs a levered book in crowded positions. Pod C is a large, interconnected book with long-dated, less liquid positions. Each pod's return combines a common factor, idiosyncratic risk and a crowding shock that occurs with probability 5\%. The risk-free rate is 4\%, the cost of capital 10\% above it, and capital is the 99\% expected shortfall of the platform's aggregate shortfall, estimated from two million scenarios, with each pod's capital its Euler contribution. The systemic surcharge uses G-SIB-style buckets on each pod's share of capital. Because a higher charge raises the amount a pod owes and therefore the platform's shortfall, the charges are solved jointly as a fixed point. Appendix~\ref{app:calib} lists the parameters and add-ons and reports sensitivity to the cost of capital and to first-loss capital.
+Proposition~\ref{prop:speed} treats the true cost of a stress as known, but in practice the platform estimates contributions from past data, and tail contributions are estimated from few observations. Suppose the true marginal cost of a unit of crowded exposure in period $t$ is $m_t = m_0 + g\,t$, so that crowding builds at a rate $g$ per period, or unwinds if $g < 0$. Each period the platform observes $m_t + e_t$, where the errors $e_t$ are independent with mean zero and variance $v$, and it charges the average of the last $T$ observations.
+
+\begin{proposition}[Estimation lag and the choice of window]\label{prop:estimate}
+(i) The charge is biased by $-g(T+1)/2$, so it undercharges a crowded trade while crowding builds and overcharges it while crowding unwinds. (ii) The mean squared error of the charge, $g^2(T+1)^2/4 + v/T$, is minimised over a continuous $T$ where $g^2(T+1)T^2 = 2v$, so the optimal window lengthens with the noise $v$ and shortens as crowding builds faster; for large windows $T^* \approx (2v/g^2)^{1/3}$. (iii) A single loss of size $J$ in the observations raises the charge by $J/T$ in each of the $T$ periods in which it stays in the window, and the charge then falls by $J/T$ in one step, whatever the risk at that date.
+\end{proposition}
+
+Tail contributions are noisy because an expected shortfall at 99\% rests on the worst one per cent of observations, so $v$ is large relative to the drift in risk, and part (ii) then calls for a long window. If the noise variance is 100 times $g^2$, the optimal window is about five and a half periods, and the charge then trails the true cost by about three periods of growth in crowding. Part (iii) is the other side of the same problem. A trade that has just failed carries a high charge for as long as the loss stays in the sample and then becomes cheap at a date set by the window, which is the procyclicality that \citet{adrian2014} document for value at risk. Two remedies follow. The first is to combine the estimated contribution with measures that the platform observes without estimation, such as the overlap between pods' holdings and the platform's aggregate exposure to each crowding factor (Section~\ref{sec:crowding}). The second is to recognise that estimation already slows the charge. A rolling estimate passes a new stress into the charge gradually, as an averaging window does, so the window chosen in Proposition~\ref{prop:speed} should allow for the lag that estimation has already introduced, or the charge will respond more slowly than the trade-off there justifies.
+
+\section{Charging rules compared}\label{sec:regimes}
+
+The propositions isolate one mechanism at a time. This section combines them in a simulated platform and asks how much the choice of charging rule matters once pods choose their own risk, losses jump, pods are stopped out and their forced sales fall on one another.
+
+Ten pods each receive one unit of capital and post first-loss capital of 12\%. Pod $i$ chooses its loading $b_i$ on a crowded trade and earns an expected excess return of $a_i b_i - \tfrac{c}{2}b_i^2$ a year, where $c = 0.06$ and skill $a_i$ runs evenly from 6\% to 12\% across pods. More skilful pods therefore have more reason to load on the trade. The trade's return has a normal part with 6\% volatility and a jump of $-15\%$ with probability 5\%, shifted so that its mean is zero, and each pod adds independent risk with 5\% volatility. A pod whose loss exceeds its first-loss capital is stopped out and sells its position. The sales lower the trade's price for every pod by $\eta = 0.10$ times the average loading sold, and further pods may then be stopped out, so the sales repeat until no further pod is. The platform bears each pod's loss beyond its first-loss capital and holds capital equal to the 99\% expected shortfall of the total, at a cost of 10\%. Joint surplus is the pods' expected excess return, which already includes the losses from fire sales, less the cost of platform capital. Payments for shortfalls are transfers between pods and platform and do not enter it.
+
+Every rule recovers the platform's full cost, its expected shortfall plus the cost of its capital, so the rules differ only in how they divide that cost among pods. The flat rule divides it equally. The standalone rule divides it in proportion to each pod's own expected shortfall and the cost of capital against its own tail, as a per-pod risk limit or capital ratio would. The contribution rule charges each pod its expected shortfall plus the cost of its Euler contribution to the platform's expected shortfall, which adds up to the total by construction. The fourth rule adds to the contribution charge a crowding surcharge of $\tau\, b_i B/N$, where $B$ is the platform's total loading, so the surcharge rises with the pod's own exposure and with how crowded the trade already is. Its proceeds are rebated equally, which no pod can affect. Each pod chooses its loading on a grid from 0 to 3 in steps of 0.05 to maximise its own expected payoff under limited liability, net of its charge and taking other pods' loadings as given. Pods revise in turn until no pod wants to change. The planner chooses all loadings to maximise joint surplus. The results use 40,000 simulated years, with the same draws under every rule. Under the contribution rule pods' choices cycle between adjacent points of the grid, and the table reports the average of the last six rounds, within which no loading moves by more than 0.05.
 
 \begin{table}[t]
 \centering
 \small
-\caption{Risk-based charges, in percent of funded capital per year, grouped into the three pillars. Other add-ons are illiquidity, residual operational risk, operating cost and a penalty for factor loadings above one (Appendix~\ref{app:calib}). Totals may differ from the sum of the rounded components in the last digit.}
-\label{tab:results}
-\begin{tabular}{lccc}
+\caption{Equilibrium under four charging rules and the planner's choice, for ten pods choosing their loading on a crowded trade with jumps, stop-outs and fire sales. Each rule recovers the platform's full cost. The surcharge is $\tau b_iB/N$ with $\tau = 0.02$, on top of the contribution charge. Losses and surplus are in percent of total allocation, surplus per year, stop-outs in percent of pods and fire-sale impact in percent of the trade's value. Jump years are those in which the crowded trade jumps, and ES is expected shortfall. The last row is the share of the surplus lost under the flat rule that each rule recovers. 40,000 simulated years.}
+\label{tab:sim}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lccccc}
 \toprule
- & Pod A & Pod B & Pod C \\
+ & Flat & Standalone & Contribution & Contribution & Planner \\
+ & & & & and surcharge & \\
 \midrule
-Funding and expected loss & 4.01 & 5.80 & 5.24 \\
-Marginal capital & 0.04 & 3.07 & 2.44 \\
-Systemic surcharge & 0.00 & 1.54 & 1.22 \\
-Other add-ons & 0.50 & 1.45 & 1.42 \\
-\midrule
-Risk-based charge & 4.55 & 11.86 & 10.33 \\
-Systemic score (share of platform capital) & 0.6\% & 48.0\% & 51.5\% \\
+Mean loading & 1.51 & 1.00 & 0.97 & 0.81 & 0.82 \\
+Loading, least and most skilful & 1.00, 2.00 & 0.55, 1.45 & 0.55, 1.43 & 0.45, 1.20 & 0.45, 1.25 \\
+Platform tail loss (99\% ES) & 37.5 & 14.2 & 12.8 & 7.1 & 7.6 \\
+Platform expected loss & 2.40 & 0.35 & 0.29 & 0.12 & 0.13 \\
+Pods stopped out, jump year & 84.9 & 50.5 & 46.6 & 29.1 & 30.5 \\
+Fire-sale impact, jump year & 12.8 & 5.3 & 4.7 & 2.5 & 2.7 \\
+Joint surplus & 0.88 & 4.49 & 4.58 & 4.74 & 4.74 \\
+Share of lost surplus recovered & -- & 93.5 & 95.7 & 99.9 & 100 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-Table~\ref{tab:results} and Figure~\ref{fig:stack} show the two axes of the charge at work. Pod B carries the most risk on its own: its expected loss and marginal capital are the highest of the three, and it pays the penalty for its loading on the crowded factor. Pod C carries less risk on its own but more systemic weight. Its size and its exposure to the crowding shock give it the largest share of the platform's tail loss, and its illiquid, short-funded book carries the largest liquidity add-on. A single charge for both would misprice at least one of them. Pod A's charge of 4.55\% is close to the risk-free rate, because its first-loss capital absorbs almost all of its losses.
+Table~\ref{tab:sim} gives four results. The first is that a flat charge is very costly once pods choose their risk. Pods carry 1.84 times the planner's crowded exposure, and the least skilful pod takes a larger position than the planner would give to seven of the ten pods. The platform's tail loss is five times the planner's, 85\% of pods are stopped out in a jump year, and joint surplus falls to less than a fifth of the planner's. This is the risk-shifting of Proposition~\ref{prop:shift} acting on a shared trade, where each pod's put on its own book is worth most in exactly the states in which every other pod's is too, and in which fire sales make the losses larger.
 
-\begin{figure}[t]
-\centering
-\includegraphics[width=0.88\textwidth]{figures/fig2_rate_stack.pdf}
-\caption{Each pod's risk-based charge, built from the three pillars and the other add-ons. The dashed line is a flat 8\% charge, which overcharges pod A and undercharges pods B and C.}
-\label{fig:stack}
-\end{figure}
+The second result is that charging each pod for its own risk removes most of this loss, recovering 93.5\% of the surplus lost under the flat rule, and the contribution rule recovers 95.7\%. The two rules are close here for two reasons. A single jump drives every pod's tail, so a pod's own tail and its contribution to the platform's tail move together. Scaling the standalone charges to recover the full cost also raises the marginal charge each pod faces. Proposition~\ref{prop:crowd} shows that a standalone charge understates the marginal cost of crowding at a given scale, and in this setting the scaling offsets much of that gap.
 
-Against these charges, a flat charge of 8\% earns the platform 8.7\% above the risk-free rate on its capital, short of the 10\% it requires. The risk-based charges earn 10.5\%, slightly above the requirement because pod B's penalty adds income without adding capital. At 8\%, pod A overpays by 0.88 a year on funded capital of 25.5, while pods B and C underpay by 1.01 and 0.82, leaving 0.95 a year of the platform's cost unrecovered (Figure~\ref{fig:subsidy}(a)).
+The third result is that neither rule reaches the planner, because neither prices fire sales in full. When a pod is stopped out, its sales push down the price of the trade. Part of the resulting loss falls on other pods' first-loss capital, which the platform does not bear. The rest reaches the platform through other pods' shortfalls, and the Euler allocation charges it to those pods, not to the pod whose sales caused it. A small crowding surcharge closes the gap. With $\tau = 0.02$, mean loading falls to 0.81, stop-outs in a jump year fall to 29\% and joint surplus matches the planner's to within rounding. The surcharge has to be calibrated, as the G-SIB surcharge does, because a heavier one overshoots. At $\tau = 0.04$ mean loading falls to 0.71 and surplus to 4.64\%, and at $\tau = 0.08$ to 0.55 and 4.12\%.
 
-The flat charge also fails to hold the pool together. The flat charge at which the platform just meets its required return with all three pods is 8.4\%, against pod A's risk-based charge of 4.55\%. Pod A would therefore pay less by funding elsewhere, unless its cost of switching exceeded the difference. Without it, the break-even flat charge rises to 10.7\% (Figure~\ref{fig:subsidy}(b)), above pod C's risk-based charge of 10.33\%, so pod C has reason to leave too. The platform is left with pod B alone at 11.9\%, which is B's own risk-based charge. The pool has unravelled to its riskiest pod, as Proposition~\ref{prop:unravel} predicts. These numbers are calibrated for exposition and should not be read as estimates for any platform.
+The fourth result confirms the mechanism. With $\eta = 0$, so that a stopped-out pod's sales do not move the price, the contribution rule gives the planner's loadings. Their mean is 1.19 against the planner's 1.20, the least and most skilful pods choose exactly the planner's loadings, and the rule recovers all of the surplus lost under the flat rule. The standalone rule recovers 98.6\%, and the flat rule still leads pods to carry 1.33 times the planner's exposure. The gap between the contribution charge and the planner in Table~\ref{tab:sim} therefore comes from the fire-sale externality, which is the case for a surcharge on crowded exposure in addition to the contribution charge, and not in place of it.
 
-\begin{figure}[t]
-\centering
-\includegraphics[width=0.88\textwidth]{figures/fig3_subsidy_unravelling.pdf}
-\caption{(a) Annual transfers at a flat 8\% charge, in currency units, relative to each pod's risk-based charge. Positive values are overpayments. (b) The flat charge at which the platform meets its 10\% required return, with all three pods and after pod A leaves.}
-\label{fig:subsidy}
-\end{figure}
+\section{An illustration from on-chain lending}\label{sec:defi}
 
-\section{Illustrative evidence from on-chain lending}\label{sec:defi}
+Decentralised lending shows what happens when the price of capital ignores tail risk altogether. On the Morpho Blue protocol each market lends one asset against a single collateral asset with a fixed liquidation threshold, and a borrower's equity below that threshold plays the role of first-loss capital. The borrow rate is set by a rule that responds only to utilisation. In the paper's terms the charge is flat with respect to risk. This section is a short illustration, and a companion paper \citep{ratnaike2026} tests the same question across the full protocol, with borrower-level data and formal tests.
 
-Decentralised lending offers a setting in which the framework can be compared with observed positions and prices. I use Morpho Blue, a lending protocol on Ethereum in which each market lends one asset against a single collateral asset with a fixed liquidation loan-to-value ratio. A borrower's equity below that threshold plays the role of first-loss capital, and curated vaults that allocate lenders' deposits across markets play the role of the platform. Each market's borrow rate is set by a rule that moves it towards a target utilisation and uses no information about collateral risk, so in the paper's terms the charge is flat with respect to risk. This section is illustrative: it applies the framework to one protocol over one period, and a fuller empirical study is left to further work.
-
-\subsection{Data and method}
-
-The data come from the Morpho API \citep{morpho2026} and DefiLlama \citep{defillama2026}. The sample consists of the 13 markets on Ethereum that lend USDC and have both collateral price histories and at least eight months of data in the evaluation window, 26 August 2025 to 24 December 2026. Three markets lend against BTC collateral, five against ETH collateral and five against yield-bearing tokens such as tokenised funds and yield-bearing stablecoins. Over the window BTC fell by 58\% and ETH by 67\%, with their largest one-day falls, of 17\% and 18\%, on 5 February 2026.
-
-I measure the gap loss on a position at the liquidation threshold $\ell$ as $\max(0, 1 - R/\ell)$ per unit of debt, where $R$ is the one-day gross return on the collateral. The loss arises when the price falls through the borrower's cushion before the position is liquidated. BTC and ETH markets are valued with the underlying price, as their oracles generally are, and yield-bearing tokens with their own prices. The risk-based charge combines expected loss, marginal capital and the bucketed systemic surcharge of Sections~\ref{sec:charge} and~\ref{sec:systemic}, with a cost of capital of 10\%. Marginal capital is each market's contribution to the 99\% expected shortfall of a lender holding all 13 markets in proportion to their average borrowing. Annual losses come from a block bootstrap of daily losses. To avoid look-ahead bias, the charges are estimated only from prices between January 2021 and August 2025 and then compared with the window.
+I take the 13 Ethereum markets that lend USDC and have at least eight months of data between 26 August 2025 and 24 December 2026, a period in which BTC fell by 58\% and ETH by 67\%. The data come from the Morpho API \citep{morpho2026} and DefiLlama \citep{defillama2026}. For each market I compute a risk-based spread from prices before the window only, combining expected loss, marginal capital in a lender's whole book and the systemic surcharge. I then compare it with the rate the market charged and with the annualised gap loss that a position at the liquidation threshold suffered during the window. Table~\ref{tab:defi} reports the results by collateral type.
 
 \begin{table}[t]
 \centering
 \small
-\caption{Morpho Blue USDC markets, 26 August 2025 to 24 December 2026. Borrowing is the window average. The risk-based spread is estimated ex ante from prices between January 2021 and August 2025. Realised gap loss is the annualised loss on a position at the liquidation threshold over the window. Rates and losses are in percent per year.}
+\caption{Morpho Blue USDC markets on Ethereum, 26 August 2025 to 24 December 2026, by collateral type. Rates, spreads and losses are simple averages across markets, in percent per year. The ex-ante spread is estimated from prices between January 2021 and August 2025. Realised gap loss is the annualised loss on a position at the liquidation threshold over the window. Health factors and the share of debt within 10\% of liquidation are for positions on 25 December 2026, with medians weighted by debt.}
 \label{tab:defi}
-\begin{tabular}{llrrrrrr}
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{lrrrrrrr}
 \toprule
-Collateral & Type & Liquidation & Borrowing & Days & Borrow & Ex-ante & Realised \\
- & & threshold & (\$m) & & rate & spread & gap loss \\
+Collateral & Markets & Borrowing & Borrow & Ex-ante & Realised & Median health & Debt within \\
+type & & (\$m) & rate & spread & gap loss & factor & 10\% \\
 \midrule
-cbBTC & BTC & 0.860 & 322.1 & 486 & 4.37 & 3.80 & 2.85 \\
-WBTC & BTC & 0.860 & 120.3 & 486 & 4.43 & 3.26 & 2.85 \\
-LBTC & BTC & 0.860 & 2.7 & 486 & 5.54 & 3.13 & 2.85 \\
-wstETH & ETH & 0.860 & 49.0 & 486 & 4.36 & 13.77 & 3.72 \\
-weETH & ETH & 0.860 & 8.9 & 248 & 6.06 & 13.34 & 3.72 \\
-OETH & ETH & 0.860 & 5.2 & 458 & 5.23 & 13.34 & 3.72 \\
-WETH & ETH & 0.860 & 4.1 & 325 & 5.06 & 13.34 & 3.72 \\
-rETH & ETH & 0.860 & 2.4 & 269 & 4.48 & 13.34 & 3.72 \\
-wsrUSD & Yield & 0.945 & 32.2 & 350 & 5.04 & 0.00 & 0.00 \\
-mF-ONE & Yield & 0.915 & 27.1 & 486 & 7.72 & 0.00 & 0.00 \\
-siUSD & Yield & 0.915 & 24.0 & 486 & 6.93 & 0.00 & 0.00 \\
-reUSD & Yield & 0.915 & 7.9 & 486 & 8.28 & 0.00 & 0.00 \\
-savUSD & Yield & 0.915 & 7.3 & 342 & 8.53 & 0.00 & 0.00 \\
+BTC & 3 & 445.1 & 4.78 & 3.40 & 2.85 & 1.71 & 0.0\% \\
+ETH & 5 & 69.6 & 5.04 & 13.43 & 3.72 & 1.83 & 0.2\% \\
+Yield-bearing & 5 & 98.5 & 7.30 & 0.00 & 0.00 & 1.09 & 53.8\% \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\subsection{Results}
-
-The ex-ante charges rank the markets by the gap losses that followed, with a rank correlation of 0.97. Markets with the same underlying and threshold share the same loss measure, so the 13 markets form three risk groups. The result is best read as a comparison of collateral types, with ETH markets above BTC markets and yield-bearing markets at zero, both before and during the window. The ex-ante spreads overstate the level of later losses for ETH, at 13.3\% to 13.8\% against a realised 3.7\%, because ETH fell by more than 14\% in a day nine times before the window and once during it.
-
-The rates the markets charged do not follow this ordering. Their rank correlation with the realised gap loss is $-0.56$ (Table~\ref{tab:defi} and Figure~\ref{fig:defi}). Yield-bearing markets charged 7.30\% on average and showed no gap loss, while BTC and ETH markets, which carried all of it, charged 4.78\% and 5.04\%. Average utilisation lies between 0.82 and 0.89 in every market and does not account for the difference. BTC markets account for 73\% of borrowing and 66\% of interest but 83\% of realised gap loss, while yield-bearing markets account for 16\% of borrowing and 23\% of interest with none. Grouped by collateral type, the ex-ante tail is 67\% BTC and 33\% ETH, so a score based on gross exposure would understate the systemic weight of ETH markets threefold, which is the error Section~\ref{sec:linear} predicts when losses jump. These results are unchanged with a three-day liquidation window, a cost of capital of 6\% or 14\%, or different bootstrap settings.
-
-\begin{figure}[t]
-\centering
-\includegraphics[width=0.95\textwidth]{figures/fig4_defi.pdf}
-\caption{(a) Realised borrow rates against ex-ante risk-based spreads for the 13 markets, with marker area proportional to average borrowing. (b) Shares of borrowing, interest paid, realised gap loss and ex-ante tail contribution by collateral type, in percent.}
-\label{fig:defi}
-\end{figure}
-
-\subsection{Where borrowers sit}
-
-The gap-loss measure describes a position at the threshold, the most a borrower is allowed to owe. Table~\ref{tab:positions} shows where borrowers actually sat on 25 December 2026, using each position's health factor, the ratio of the threshold to its loan-to-value ratio.
-
-\begin{table}[t]
-\centering
-\small
-\caption{Borrower positions in the 13 markets on 25 December 2026. The health factor is the liquidation threshold divided by the position's loan-to-value ratio, so a value of one means the position can be liquidated. Medians are weighted by debt, and shares are of each type's debt.}
-\label{tab:positions}
-\begin{tabular}{lrrrrr}
-\toprule
-Collateral & Positions & Debt & Median & Debt within & Debt within \\
-type & & (\$m) & health factor & 10\% & 25\% \\
-\midrule
-BTC & 780 & 302.9 & 1.71 & 0.0\% & 0.1\% \\
-ETH & 332 & 68.6 & 1.83 & 0.2\% & 0.2\% \\
-Yield-bearing & 56 & 50.5 & 1.09 & 53.8\% & 94.8\% \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-Borrowers against BTC and ETH keep large margins, and the window's price moves applied to their current positions produce no gap loss, which is consistent with the absence of bad debt in these markets. Borrowers against yield-bearing tokens sit much closer, with more than half of their debt within 10\% of the threshold, which is the pattern of looped positions that recycle borrowed funds into more collateral. The debt closest to liquidation is therefore in the markets the rate rule treats as safest, and a depeg that the short price history has not shown would reach lenders quickly. On these positions, the rate premiums of the yield-bearing markets over BTC markets would require an annual probability of 12\% to 41\% of a 30\% one-day loss to be explained by expected loss. Depegs of this kind do occur, as when USDC fell to around 88 to 90 cents in March 2023 after the failure of Silicon Valley Bank \citep{du2025}. Even so, the premiums are more consistent with demand for leverage than with compensation for expected loss. In the model's terms, a borrower's first-loss capital is its actual equity, and a charge that depends only on the market leaves that difference unpriced.
-
-The evidence is limited in several ways. It covers one protocol and three effective risk groups, the position data are a single snapshot, failed markets are excluded, and the one-day window ignores liquidation bonuses and slippage. A decentralised lender also has no explicit equity buffer, so the cost of capital is less well defined than for a fund or a bank. The data and code are archived with the paper, because the Morpho API used here is scheduled to be retired in January 2027.
+The ex-ante spreads rank the 13 markets by their later gap losses with a rank correlation of 0.97, while the rates the markets charged have a rank correlation of $-0.56$ with those losses. Because markets with the same collateral type share a loss measure, the comparison is in effect one of three groups. Markets lending against yield-bearing tokens charged the highest rates and suffered no gap loss, while BTC and ETH markets, which suffered all of it, charged less, and average utilisation, between 0.82 and 0.89 in every market, does not account for the difference. Borrowers against yield-bearing tokens also sat closest to liquidation, with more than half of their debt within 10\% of the threshold, so the debt nearest to default was in the markets the rate rule treated as safest. The illustration covers one protocol and three effective risk groups, and the companion paper extends it to 277 markets on 14 chains with charges estimated each month. There, charges estimated from earlier data rank markets by their gap losses over the following three months. Borrow rates are negatively related to the charge across collateral types and unrelated to it within a type, which is the failure that Propositions~\ref{prop:shift} and~\ref{prop:crowd} predict for a charge that does not respond to risk.
 
 \section{Conclusion}\label{sec:conclusion}
 
-A platform that supplies risk capital to trading pods bears the cost of that capital whether or not it charges for it. A flat charge recovers the cost only on average, pays pods to take more risk than is efficient and drives away the safest pods until only the riskiest remain. A charge built on funding and expected loss, marginal capital and systemic weight recovers the cost pod by pod and rewards every reduction in risk at its value to the platform. The systemic part can be priced with the kind of indicator score that regulators use for banks. Under a linear factor structure that score is the pod's contribution to platform risk, with weights given by each channel's share of platform variance. The score misprices hedges if its weights are forced to be positive, it misses the asymmetry that first-loss buffers and jumps create, and measured on a single date it invites window dressing. Charging on contributions, measured in the tail and averaged over time, addresses all three, and it is the only one of the charges considered here that makes pods bear the full cost of crowding. Illustrative evidence from on-chain lending is consistent with the framework. Charges estimated before a period of large falls in crypto prices ranked lending markets by the losses that followed, while the rates those markets actually charged did not. The debt sitting closest to liquidation was also in the markets the rate rule treated as safest. Extending the test to borrower-level positions, and to platforms whose books are not public, is the natural next step.
+A platform that supplies risk capital to trading pods bears the cost of that capital whether or not it charges for it. A flat charge recovers the cost only on average, pays pods to take more risk than is efficient and drives away the safest pods until only the riskiest remain. A charge built on funding and expected loss, marginal capital and systemic weight recovers the cost pod by pod and rewards every reduction in risk at its value to the platform. The systemic part can be priced with the kind of indicator score that regulators use for banks. Under a linear factor structure that score is the pod's contribution to platform risk, with weights given by each channel's share of platform variance.
+
+The score needs care in use. It misprices hedges if its weights are forced to be positive, and it misses the asymmetry that first-loss buffers and jumps create. Measured on a single date it invites window dressing, and applied in buckets to each pod's own share it rewards splitting a strategy into smaller pods, so it should be measured on averages and on the consolidated strategy. Estimated from a rolling window, it lags crowding as it builds and overcharges a trade that has just failed, which argues for pairing it with direct measures of overlap between pods' holdings. Only a charge on contributions makes pods bear the full cost of crowding, and the speed at which it is repriced should balance discipline before a stress against fire sales during it. The simulation in Section~\ref{sec:regimes} puts these mechanisms together. A flat charge leaves pods with almost twice the efficient exposure to a crowded trade. A contribution charge recovers most of the lost surplus, and a small surcharge on crowded exposure recovers what remains by pricing the fire sales that the contribution charge leaves out. The on-chain illustration, and the companion paper that extends it, show the same failure in a market where the price of credit ignores collateral risk. Testing the framework on platforms whose books are not public is the natural next step.
 
 \appendix
 
@@ -458,6 +432,14 @@ Under the equal-weight rule pod $i$ pays $\Pi\, S^{EW}_i$, so with $X_k$ and $\P
 \emph{Average or random date.} Under averaging the charge is $\gamma\sum_t x_t$. Under a date drawn uniformly at random after the period and charged at $n\gamma$ per unit, the expected charge is $n\gamma\cdot\frac{1}{n}\sum_t x_t = \gamma\sum_t x_t$. In both cases the pod's expected payoff is $\sum_t (\beta - \gamma)x_t$ less $\delta$ for each date on which it cuts. Since $\beta > \gamma$, each date's payoff is maximised at $x_t = \bar x$ without incurring $\delta$, so the pod never cuts.
 \end{proof}
 
+\begin{proof}[Proof of Proposition~\ref{prop:split}]
+(i) The split changes how the book is recorded, not its positions or first-loss capital, so the pod's shortfall in every state, the platform's loss $L$ and its capital are unchanged. The sub-books' shares sum to $S_i$, so their capital charges sum to the pod's. (ii) Before the split the surcharge is $h(S_i)S_iK$ and after it $\sum_j h(S_i^{(j)})S_i^{(j)}K$. Since $\sum_j S_i^{(j)} = S_i$, the difference is $K\sum_j S_i^{(j)}[h(S_i) - h(S_i^{(j)})]$, and each term is non-negative because $S_i^{(j)} \le S_i$ and $h$ is non-decreasing. (iii) If $S_i^{(j)} < \tau \le S_i$ for every $j$, then $h(S_i) - h(S_i^{(j)}) \ge \Delta$, so the fall is at least $K\Delta\sum_j S_i^{(j)} = \Delta S_iK$. If $h$ is continuous the expression in (ii) is continuous in the shares. As the largest share tends to $S_i$ its term tends to zero, and the other shares, which sum to the remainder, tend to zero, so their terms do too since $h$ is bounded on $[0,1]$. (iv) Each sub-book pays $h(S_i)S_i^{(j)}K$, and these sum to $h(S_i)S_iK$.
+\end{proof}
+
+\begin{proof}[Proof of Proposition~\ref{prop:estimate}]
+(i) The charge at $t$ is $\frac{1}{T}\sum_{k=1}^{T}(m_{t-k} + e_{t-k}) = m_t - \frac{g}{T}\sum_{k=1}^T k + \bar e = m_t - g(T+1)/2 + \bar e$, where $\bar e$ has mean zero. (ii) The variance of $\bar e$ is $v/T$, so the mean squared error is $g^2(T+1)^2/4 + v/T$. Its derivative in $T$ is $g^2(T+1)/2 - v/T^2$, which is increasing in $T$, so the error is minimised where $g^2(T+1)T^2 = 2v$. For large $T$, $(T+1)T^2 \approx T^3$. (iii) An observation enters the average with weight $1/T$ and leaves it after $T$ periods.
+\end{proof}
+
 \begin{proof}[Proof of Proposition~\ref{prop:speed}]
 \emph{Pods.} In a stress, a pod holding $x$ chooses $q$ to maximise $-\theta\gamma s\,(x - q) - \tfrac{a}{2}q^2$, giving $q = \theta\gamma s/a$, which does not depend on $x$ (assume $x \ge q$). Before the stress it maximises $\beta x - \tfrac{b}{2}x^2 - \gamma x - p\,\theta\gamma s\,x$ plus terms that do not depend on $x$, giving $x = (\beta - \gamma - p\theta\gamma s)/b$.
 
@@ -494,7 +476,51 @@ and at a symmetric profile $(B+b)/B = 1 + 1/N$, while
 so the ratio is one.
 \end{proof}
 
-\section{Calibration details}\label{app:calib}
+\section{A three-pod calibration}\label{sec:illustration}\label{app:calib}
+
+This appendix calibrates a platform with three contrasting pods, which Sections~\ref{sec:linear}, \ref{sec:buckets} and~\ref{sec:repricing} use as a running example. Funding, expected loss, marginal capital and the systemic surcharge are computed from the model, and the smaller add-ons listed below are set by assumption. Pod A is a conservative allocator with a liquid, lightly levered book. Pod B runs a levered book in crowded positions. Pod C is a large, interconnected book with long-dated, less liquid positions. Each pod's return combines a common factor, idiosyncratic risk and a crowding shock that occurs with probability 5\%. The risk-free rate is 4\%, the cost of capital 10\% above it, and capital is the 99\% expected shortfall of the platform's aggregate shortfall, estimated from two million scenarios, with each pod's capital its Euler contribution. The systemic surcharge uses G-SIB-style buckets on each pod's share of capital. Because a higher charge raises the amount a pod owes and therefore the platform's shortfall, the charges are solved jointly as a fixed point. The parameters, add-ons and sensitivities are reported at the end of this appendix.
+
+\begin{table}[t]
+\centering
+\small
+\caption{Risk-based charges, in percent of funded capital per year, grouped into the three pillars. Other add-ons are illiquidity, residual operational risk, operating cost and a penalty for factor loadings above one, as described below. Totals may differ from the sum of the rounded components in the last digit.}
+\label{tab:results}
+\begin{tabular}{lccc}
+\toprule
+ & Pod A & Pod B & Pod C \\
+\midrule
+Funding and expected loss & 4.01 & 5.80 & 5.24 \\
+Marginal capital & 0.04 & 3.07 & 2.44 \\
+Systemic surcharge & 0.00 & 1.54 & 1.22 \\
+Other add-ons & 0.50 & 1.45 & 1.42 \\
+\midrule
+Risk-based charge & 4.55 & 11.86 & 10.33 \\
+Systemic score (share of platform capital) & 0.6\% & 48.0\% & 51.5\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:results} and Figure~\ref{fig:stack} show the two axes of the charge at work. Pod B carries the most risk on its own: its expected loss and marginal capital are the highest of the three, and it pays the penalty for its loading on the crowded factor. Pod C carries less risk on its own but more systemic weight. Its size and its exposure to the crowding shock give it the largest share of the platform's tail loss, and its illiquid, short-funded book carries the largest liquidity add-on. A single charge for both would misprice at least one of them. Pod A's charge of 4.55\% is close to the risk-free rate, because its first-loss capital absorbs almost all of its losses.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.88\textwidth]{figures/fig2_rate_stack.pdf}
+\caption{Each pod's risk-based charge, built from the three pillars and the other add-ons. The dashed line is a flat 8\% charge, which overcharges pod A and undercharges pods B and C.}
+\label{fig:stack}
+\end{figure}
+
+Against these charges, a flat charge of 8\% earns the platform 8.7\% above the risk-free rate on its capital, short of the 10\% it requires. The risk-based charges earn 10.5\%, slightly above the requirement because pod B's penalty adds income without adding capital. At 8\%, pod A overpays by 0.88 a year on funded capital of 25.5, while pods B and C underpay by 1.01 and 0.82, leaving 0.95 a year of the platform's cost unrecovered (Figure~\ref{fig:subsidy}(a)).
+
+The flat charge also fails to hold the pool together. The flat charge at which the platform just meets its required return with all three pods is 8.4\%, against pod A's risk-based charge of 4.55\%. Pod A would therefore pay less by funding elsewhere, unless its cost of switching exceeded the difference. Without it, the break-even flat charge rises to 10.7\% (Figure~\ref{fig:subsidy}(b)), above pod C's risk-based charge of 10.33\%, so pod C has reason to leave too. The platform is left with pod B alone at 11.9\%, which is B's own risk-based charge. The pool has unravelled to its riskiest pod, as Proposition~\ref{prop:unravel} predicts. These numbers are calibrated for exposition and should not be read as estimates for any platform.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.88\textwidth]{figures/fig3_subsidy_unravelling.pdf}
+\caption{(a) Annual transfers at a flat 8\% charge, in currency units, relative to each pod's risk-based charge. Positive values are overpayments. (b) The flat charge at which the platform meets its 10\% required return, with all three pods and after pod A leaves.}
+\label{fig:subsidy}
+\end{figure}
+
+\subsection*{Parameters and add-ons}
 
 Each pod's annual return is $\mu_i + b_i F + \sigma^\varepsilon_i \varepsilon_i + j_i J$, where $F \sim N(0, 0.10^2)$, $\varepsilon_i$ is standard normal and $J$ equals one with probability 5\% and zero otherwise. Table~\ref{tab:params} lists the parameters. Besides funding and expected loss, marginal capital and the systemic surcharge, the charge includes four smaller terms. The first is an illiquidity premium $\lambda_i = p\,h_i\,m_i$, where $p = 10\%$ is the probability that funding is withdrawn, $h_i$ the liquidation haircut and $m_i$ the maturity mismatch. The others are a residual operational risk premium $\psi_i$, an operating cost $o_i$, and a penalty $P_i = 0.05\,(b_i - 1)^+$ for a factor loading above one. The surcharge is zero for a systemic score below 15\%, 10\% of the pod's capital contribution between 15\% and 30\%, 25\% between 30\% and 45\%, and 50\% above. The diversification discounts relative to standalone capital (Lemma~\ref{lem:euler}) are 0.06, 0.33 and 0.21 percentage points for pods A, B and C.
 
@@ -542,7 +568,7 @@ Pod C & 10.33 & 9.32 & 11.45 & 11.45 & 9.48 \\
 \end{table}
 
 \section*{Data and code availability}
-The data and code used in Section~\ref{sec:defi} and the calibration are available at \url{https://github.com/Yasanji/SystematicTradingResearch}.
+The data and code used in Section~\ref{sec:defi}, the simulation in Section~\ref{sec:regimes} and the calibration are available at \url{https://github.com/Yasanji/SystematicTradingResearch}.
 
 \begin{thebibliography}{99}
 
@@ -576,8 +602,8 @@ Denault, M., 2001. Coherent allocation of risk capital. \emph{Journal of Risk} 4
 \bibitem[Diamond and Dybvig(1983)]{diamond1983}
 Diamond, D.~W., Dybvig, P.~H., 1983. Bank runs, deposit insurance, and liquidity. \emph{Journal of Political Economy} 91(3), 401--419.
 
-\bibitem[Du et~al.(2025)]{du2025}
-Du, C., Sonawane, R., Watsky, C., 2025. In the shadow of bank runs: lessons from the Silicon Valley Bank failure and its impact on stablecoins. FEDS Notes, Board of Governors of the Federal Reserve System, 17 December.
+\bibitem[Erel et~al.(2015)]{erel2015}
+Erel, I., Myers, S.~C., Read, J.~A., 2015. A theory of risk capital. \emph{Journal of Financial Economics} 118(3), 620--635.
 
 \bibitem[Financial Stability Board(2023)]{fsb2023}
 Financial Stability Board, 2023. \emph{The financial stability risks of decentralised finance}. 16 February.
@@ -597,17 +623,26 @@ McNeil, A.~J., Frey, R., Embrechts, P., 2015. \emph{Quantitative Risk Management
 \bibitem[Merton(1974)]{merton1974}
 Merton, R.~C., 1974. On the pricing of corporate debt: the risk structure of interest rates. \emph{Journal of Finance} 29(2), 449--470.
 
+\bibitem[Merton and Perold(1993)]{merton1993}
+Merton, R.~C., Perold, A.~F., 1993. Theory of risk capital in financial firms. \emph{Journal of Applied Corporate Finance} 6(3), 16--32.
+
 \bibitem[Morpho(2026)]{morpho2026}
 Morpho, 2026. Morpho Blue API, market and vault data for Ethereum. \url{https://blue-api.morpho.org/graphql}, accessed 25 December 2026.
 
 \bibitem[Naylor et~al.(2024)]{naylor2024}
 Naylor, M., Corrias, R., Welz, P., 2024. Banks' window-dressing of the G-SIB framework: causal evidence from a quantitative impact study. Basel Committee on Banking Supervision Working Paper No.~42, Bank for International Settlements.
 
+\bibitem[Ratnaike(2026)]{ratnaike2026}
+Ratnaike, Y., 2026. Rates set by rule: tail risk, contract terms and borrower buffers in on-chain lending. Working paper.
+
 \bibitem[Rothschild and Stiglitz(1976)]{rothschild1976}
 Rothschild, M., Stiglitz, J., 1976. Equilibrium in competitive insurance markets: an essay on the economics of imperfect information. \emph{Quarterly Journal of Economics} 90(4), 629--649.
 
 \bibitem[Stiglitz and Weiss(1981)]{stiglitz1981}
 Stiglitz, J.~E., Weiss, A., 1981. Credit rationing in markets with imperfect information. \emph{American Economic Review} 71(3), 393--410.
+
+\bibitem[Stoughton and Zechner(2007)]{stoughton2007}
+Stoughton, N.~M., Zechner, J., 2007. Optimal capital allocation using RAROC and EVA. \emph{Journal of Financial Intermediation} 16(3), 312--342.
 
 \bibitem[Tasche(1999)]{tasche1999}
 Tasche, D., 1999. Risk contributions and performance measurement. Working paper, Technische Universit\"at M\"unchen.
