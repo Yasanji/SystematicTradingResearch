@@ -1,0 +1,9 @@
+spec,markets,fm_charge_fwd,fm_apy_charge,rate_on_charge,elas_eq,elas_debt
+Baseline,265,"(np.float64(0.28), np.float64(8.28))","(np.float64(-0.478), np.float64(-30.7))","(np.float64(-0.659), np.float64(-1.87))","(np.float64(0.209), np.float64(-16.4))","(np.float64(0.152), np.float64(-20.1))"
+Excluding Base cbBTC market,264,"(np.float64(0.281), np.float64(8.38))","(np.float64(-0.478), np.float64(-30.51))","(np.float64(-0.678), np.float64(-1.9))","(np.float64(0.208), np.float64(-16.52))","(np.float64(0.156), np.float64(-20.64))"
+Excluding Ethereum,92,"(np.float64(0.309), np.float64(6.21))","(np.float64(-0.457), np.float64(-14.41))","(np.float64(-0.478), np.float64(-1.71))","(np.float64(0.101), np.float64(-9.17))","(np.float64(0.041), np.float64(-31.25))"
+Excluding Base,242,"(np.float64(0.288), np.float64(7.81))","(np.float64(-0.462), np.float64(-30.39))","(np.float64(-0.777), np.float64(-1.63))","(np.float64(0.202), np.float64(-16.78))","(np.float64(0.13), np.float64(-17.29))"
+Excluding HyperEVM,245,"(np.float64(0.278), np.float64(7.69))","(np.float64(-0.447), np.float64(-25.96))","(np.float64(-0.639), np.float64(-1.7))","(np.float64(0.197), np.float64(-15.15))","(np.float64(0.148), np.float64(-19.71))"
+Excluding Arbitrum One,251,"(np.float64(0.274), np.float64(7.77))","(np.float64(-0.482), np.float64(-29.49))","(np.float64(-0.637), np.float64(-1.76))","(np.float64(0.211), np.float64(-16.29))","(np.float64(0.152), np.float64(-20.27))"
+Markets with own price history >= 180 days,144,"(np.float64(0.38), np.float64(5.19))","(np.float64(-0.446), np.float64(-19.89))","(np.float64(-0.367), np.float64(-0.77))","(np.float64(0.339), np.float64(-8.81))","(np.float64(0.265), np.float64(-6.27))"
+Excluding 2026 Q1 (USR collapse quarter),261,"(np.float64(0.299), np.float64(8.13))","(np.float64(-0.491), np.float64(-34.9))","(np.float64(-0.785), np.float64(-2.2))","(np.float64(0.22), np.float64(-16.19))","(np.float64(0.164), np.float64(-18.65))"
