@@ -8,7 +8,7 @@ On the Morpho Blue lending protocol every market sets its borrow rate with the s
 
 | Folder | What it holds |
 | --- | --- |
-| `analysis/` | The analysis notebook with recorded outputs, the independent recheck script, the results report and the package lock |
+| `analysis/` | The analysis notebook with recorded outputs, the independent recheck script, the first results report (superseded by the paper) and the package lock |
 | `data/` | Intermediate data that the tables and figures are built from |
 | `paper/` | LaTeX source and figures |
 
@@ -28,6 +28,7 @@ The raw archive of the Morpho Blue API (markets, daily market history, liquidati
 | `flows_daily.parquet` | Daily borrows, repayments and liquidations by market |
 | `bad_debt_events.csv` | Every market with more than $10k of bad debt, with its classification and reasons |
 | `robustness_main.csv` | The robustness table |
+| `vault_heterogeneity.csv` | Curator entry by vault size, breadth, fee and age |
 
 ## Reproducing the results
 

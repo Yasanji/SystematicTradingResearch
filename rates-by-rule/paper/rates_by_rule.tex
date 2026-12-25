@@ -13,6 +13,7 @@
 \captionsetup{font=small,labelfont=bf}
 \onehalfspacing
 \hypersetup{pdftitle={Rates Set by Rule: Tail Risk, Contract Terms and Borrower Buffers in On-Chain Lending},pdfauthor={Yasanji Ratnaike}}
+\newcommand{\tnote}[1]{\par\medskip\begin{minipage}{0.95\linewidth}\footnotesize #1\end{minipage}}
 
 \title{Rates Set by Rule: Tail Risk, Contract Terms and Borrower Buffers in On-Chain Lending\thanks{Draft for comment. Data and code: \url{https://github.com/Yasanji/SystematicTradingResearch}. All errors are my own.}}
 \author{Yasanji Ratnaike\\ \small Independent Researcher, London\\ \small \texttt{yasanji@icloud.com}}
@@ -22,10 +23,10 @@
 \maketitle
 
 \begin{abstract}
-\noindent On the Morpho Blue lending protocol every market sets its borrow rate with the same rule, which responds to utilisation and ignores the collateral. I use this design to ask where, if anywhere, collateral tail risk is priced. Using an archive of 277 markets on 14 chains, 140 collateral tokens and 215,329 borrower histories, I estimate each month a risk-based charge for every market from earlier data only. The charges rank markets by their gap losses over the following three months, with an average monthly rank correlation of 0.28, and markets in the top quartile of charges record bad debt twice as often as the rest. Borrow rates do not follow this ordering: they are negatively related to the charge across collateral classes and unrelated to it within a class. Part of the risk is priced through contract terms instead, since markets on collateral with fatter tails are given lower liquidation thresholds. Lenders' supply, vault curators' allocations and curators' choice of new markets do not respond to risk within a class. Borrowers widen their cushions to liquidation as tail risk rises, but with an elasticity between 0.12 and 0.44, far below the one-for-one adjustment that would keep their exposure constant. Of the \$1.25bn of bad debt the protocol's data report, \$1.24bn arises in markets with implausible sizes or rates, which points to oracle failures and exploits as the main source of recorded losses.
+\noindent On the Morpho Blue lending protocol every market sets its borrow rate with the same rule, which responds to utilisation and ignores the collateral. I use this design to ask where collateral tail risk is priced. Using an archive of 277 markets on 14 chains, 140 collateral tokens and 215,329 borrower histories, I estimate each month a risk-based charge for every market from earlier data only, and use it as an external benchmark of tail risk. The charge ranks markets by their gap losses over the following three months, and markets in its top quartile record bad debt twice as often as the rest. Borrow rates are negatively related to the charge across collateral classes and unrelated to it within a class. The one margin that prices tail risk is static: markets on collateral with fatter tails are launched with lower liquidation thresholds. The dynamic margins do not respond. Lenders' supply, vault curators' allocations and curators' choice of new markets ignore the charge and follow utilisation and recent inflows, across vaults of every size, fee level and age. Borrowers widen their cushions to liquidation as tail risk rises, with an elasticity between 0.12 and 0.44, and between 0.21 and 0.33 on volatile collateral alone, far below the one-for-one adjustment that would hold their exposure constant. Of the \$1.25bn of bad debt the protocol's data report, \$1.24bn arises in markets with implausible sizes or rates, which points to oracle failures and exploits as the main source of recorded losses.
 
 \medskip
-\noindent\textbf{Keywords:} decentralised lending; risk pricing; tail risk; collateral; liquidation; interest rate rules\\
+\noindent\textbf{Keywords:} decentralised lending; risk pricing; tail risk; collateral; liquidation; delegated curation; interest rate rules\\
 \textbf{JEL:} G12, G21, G23, G32
 \end{abstract}
 
@@ -35,25 +36,27 @@
 
 A lender that takes collateral against a loan can protect itself in three ways. It can charge a higher rate, it can lend less against each unit of collateral, or it can lend less in total. Banks and prime brokers use all three, and the balance between them is a long-standing subject in the study of intermediaries \citep{JensenMeckling1976,BrunnermeierPedersen2009,AdrianShin2010}. Decentralised lending protocols make the balance unusually easy to observe, because their terms are set in code and every loan, repayment and liquidation is recorded publicly.
 
-This paper studies the Morpho Blue protocol, where the first of the three tools is switched off by design. Every market on Morpho Blue uses the AdaptiveCurveIRM, an immutable rule that moves the borrow rate to keep utilisation near a target of 90\%. The rule takes no input from the collateral, so a market lending against bitcoin and a market lending against a yield-bearing synthetic dollar face the same rate function. Any pricing of collateral risk must therefore come through other channels. These are the liquidation loan-to-value ratio (LLTV) chosen when a market is created, the decisions of lenders and of the vault curators who allocate most of their funds, and the choices of borrowers themselves.
+This paper studies the Morpho Blue protocol, where the first of the three tools is switched off by design. Every market on Morpho Blue uses the AdaptiveCurveIRM, an immutable rule that moves the borrow rate to keep utilisation near a target of 90\%. The rule takes no input from the collateral, so a market lending against bitcoin and a market lending against a yield-bearing synthetic dollar face the same rate function. Any pricing of collateral risk must therefore come through other channels. One is static: the liquidation loan-to-value ratio (LLTV), fixed when a market is created. The others are dynamic: the supply decisions of lenders, the allocations of the vault curators who manage most of that supply, and the buffers that borrowers choose to hold.
 
 I build an archive of the protocol's data taken before its public API was retired in January 2027. It covers all 9,142 markets on 16 chains, daily history for every active market, all 259,553 liquidations, the full ledger of 2.5 million borrows and 1.8 million repayments, and daily debt and collateral for 215,329 borrower positions. The analysis uses the 277 markets whose borrowing ever exceeded \$10m. Together they reached a combined peak of \$19.4bn and span seven collateral classes: BTC, ETH and its staking tokens, HYPE, other volatile tokens, synthetic and yield-bearing dollars, tokenised credit and real-world assets, and Pendle principal tokens.
 
-For each market and month I compute a risk-based charge following \citet{Ratnaike2026}. It adds a cost of capital on the market's contribution to the tail of a diversified lender's losses, and a surcharge for systemic weight, to the expected gap loss on a position at its liquidation threshold. The charge uses only data available before the month in question. It is an ex-ante measure of collateral tail risk against which rates, contract terms, quantities and borrower behaviour can be compared.
+To measure tail risk I compute, for each market and month, the risk-based charge set out in \citet{Ratnaike2026}. It adds a cost of capital on the market's contribution to the tail of a diversified lender's losses, and a surcharge for systemic weight, to the expected gap loss on a position at its liquidation threshold. The charge uses only data available before the month in question. Here it is an external benchmark of collateral tail risk against which rates, terms, quantities and borrower behaviour can be compared, and the paper's claims do not rest on it being the right price.
 
-The results fall into three parts. First, the charges carry information about losses. Their average monthly rank correlation with realised gap losses over the next three months is 0.28 (t = 8.3), higher than that of past realised losses. Market-months in the top quartile of charges also see bad debt within three months 10.2\% of the time, against 5.4\% for the rest. Borrow rates run the other way. Their rank correlation with the charge is $-0.48$, and within a collateral class the relation disappears. Borrowers against BTC and ETH, where tail risk is highest, pay the lowest rates.
+The results fall into three parts. First, the benchmark carries information about losses, and rates do not. The charge's average monthly rank correlation with realised gap losses over the next three months is 0.28, with a Newey-West t-statistic of 6.5, and market-months in its top quartile see bad debt within three months 10.2\% of the time, against 5.4\% for the rest. The rank correlation between borrow rates and the charge is $-0.48$, and within a collateral class the relation disappears. Borrowers against BTC and ETH, where tail risk is highest, pay the lowest rates. Comparing markets within the same collateral class and loan asset, a higher rate than a market's peers predicts more liquidations and larger gap losses over the following quarter, which suggests that rates mark crowded borrowing more than collateral risk.
 
-Second, contract terms absorb part of what rates do not. Markets on collateral with a larger ex-ante one-in-a-hundred three-day fall are launched with lower LLTVs. Quantities do not respond in the same way. Within a class, lenders' supply flows and curators' allocations show no relation to the charge, and a placebo test in which future charges predict past flows finds nothing. The USR synthetic dollar fell from 1.00 to 0.12 within two weeks in March 2026, and curators did not cut their exposure to other synthetic dollar markets afterwards. The shares of those markets were already rising beforehand, so this test is descriptive.
+Second, the static margin prices risk and the dynamic margins do not. Markets on collateral with a larger ex-ante one-in-a-hundred three-day fall are launched with lower LLTVs. Within a class, lenders' supply flows and curators' allocations show no relation to the charge. When a vault funds a market for the first time, its choice follows utilisation and the market's recent inflows and ignores the charge and the collateral's tail risk. The pattern holds for large and small vaults, diversified and concentrated ones, high-fee and low-fee ones, and old and new ones. The collapse of the USR synthetic dollar in March 2026, which fell from 1.00 to 0.12 within two weeks, did not lead curators to cut their exposure to other synthetic dollar markets, although this evidence is descriptive.
 
-Third, borrowers adjust, but only partly. The cushion between a position and its liquidation threshold rises with the collateral's tail risk with an elasticity of 0.37 to 0.44 across all markets and 0.12 to 0.21 within a class. Full adjustment, which would keep the probability of a tail move reaching the threshold constant, implies an elasticity of one, and every specification rejects it. The pattern matches the risk-shifting that \citet{JensenMeckling1976} describe and that \citet{Ratnaike2026} formalises for platforms that charge a flat price for risk capital.
+Third, borrowers adjust, but only partly. The cushion between a position and its liquidation threshold rises with the collateral's tail risk with an elasticity of 0.37 to 0.44 across all markets and 0.12 to 0.21 within a class. On volatile collateral alone, where health factors are measured most reliably, the elasticity is 0.21 to 0.33. Full adjustment, which would keep the chance of a tail move reaching the threshold constant, implies an elasticity of one, and every specification rejects it. The share of a market's debt within 10\% of liquidation falls with tail risk but rises steeply with the LLTV, so the static term that protects lenders also lets borrowers run tighter. The pattern matches the risk-shifting described by \citet{JensenMeckling1976} and formalised for platforms that charge a flat price for risk capital in \citet{Ratnaike2026}.
 
-The paper makes two further contributions. It shows that recorded bad debt on the protocol is dominated by markets with implausible sizes or rates. Of \$1.25bn reported, \$1.24bn falls in 24 such markets, many of which failed on a single day, and the 277 markets in the sample account for \$2.25m. Studies that treat reported bad debt as credit loss risk measuring oracle failures and exploits instead. It also documents depegs that caused no recorded loss, such as USR, which shows that realised losses understate tail exposure in lending markets that rarely default.
+Two further findings matter for how such markets are studied. Recorded bad debt on the protocol is dominated by markets with implausible sizes or rates. Of \$1.25bn reported, \$1.24bn falls in 24 such markets, many of which failed on a single day, while the 277 markets in the sample account for \$2.25m. Studies that treat reported bad debt as credit loss would therefore be measuring oracle failures and exploits instead. And large depegs, such as that of USR, can occur without any recorded loss, so realised losses understate tail exposure in lending markets that rarely default. Deleveraging after price falls responds to market-wide down days and shows no contagion specific to shared collateral.
 
-The paper relates to four strands of work. Studies of lending protocols' interest rate rules show how utilisation-based rules clear the market for funds \citep{Gudgeon2020,RiveraSalehVandeweyer2023}, but leave open how such rules treat collateral risk; this paper takes that question to data across many collateral types. Empirical work on liquidations documents their incentives, their price effects and the feedback between deleveraging and collateral prices \citep{Perez2021,Qin2021,LeharParlour2022}, mostly on single protocols with few collateral assets. Models in which rigid contract terms make lending fragile \citep{Chiu2023} predict that fixed terms matter for stability, and the evidence here shows which term, the liquidation threshold, carries the burden of risk pricing when rates cannot. A separate literature catalogues exploits and oracle manipulation in decentralised finance \citep{Qin2021flash,Werner2022}; the classification of recorded bad debt in Section~\ref{sec:setting} shows why those events must be separated before reported losses are read as credit risk. Finally, the ex-ante charge rests on the allocation of risk capital by marginal contributions \citep{Tasche1999} and on measures of systemic weight used for banks \citep{Acharya2017}, adapted to lending pools in \citet{Ratnaike2026}.
+The paper relates to four strands of work. Studies of lending protocols' interest rate rules show how utilisation-based rules clear the market for funds \citep{Gudgeon2020,RiveraSalehVandeweyer2023}, but leave open how such rules treat collateral risk, which this paper takes to data across many collateral types. Empirical work on liquidations documents their incentives, their price effects and the feedback between deleveraging and collateral prices \citep{Perez2021,Qin2021,LeharParlour2022}, mostly on single protocols with few collateral assets. Models in which rigid contract terms make lending fragile \citep{Chiu2023} predict that fixed terms matter for stability, and the evidence here shows which term carries the burden of risk pricing when rates cannot. A separate literature catalogues exploits and oracle manipulation in decentralised finance \citep{Qin2021flash,Werner2022}, and the classification of recorded bad debt here shows why those events must be separated before reported losses are read as credit risk. The benchmark charge rests on the allocation of risk capital by marginal contributions \citep{Tasche1999} and on measures of systemic weight used for banks \citep{Acharya2017}.
 
-Section~\ref{sec:setting} describes the protocol and the data. Section~\ref{sec:charges} sets out the ex-ante charge. Sections~\ref{sec:rates} to~\ref{sec:borrowers} report the tests for rates, for terms and quantities, and for borrowers. Section~\ref{sec:robust} covers robustness and Section~\ref{sec:conclusion} concludes.
+The division of labour with \citet{Ratnaike2026} is as follows. That paper develops the normative framework: why flat charges fail, how a risk-based charge maps onto the indicator-based surcharge for systemically important banks, and how fast a platform should reprice. This paper is a positive study of how a hard-coded rate rule interacts with static terms, delegated curation and borrower behaviour, and uses the charge only as a benchmark.
 
-\section{Setting and data}\label{sec:setting}
+Section~\ref{sec:setting} describes the protocol, the archive, the sample and the loss audit. Section~\ref{sec:charges} sets out the benchmark. Section~\ref{sec:pricing} tests rates, terms and curators, and Section~\ref{sec:borrowers} tests borrowers. Section~\ref{sec:robust} covers robustness and threats to identification, and Section~\ref{sec:conclusion} concludes.
+
+\section{Setting, data and loss audit}\label{sec:setting}
 
 \subsection{The protocol}
 
@@ -61,11 +64,11 @@ A Morpho Blue market is defined by a loan asset, a collateral asset, a price ora
 
 The interest rate model is chosen from a set approved by governance, and Morpho's documentation states that the AdaptiveCurveIRM is the only model in that set. I map the rate model address of each market in the sample to its chain and find one address per chain, with the Ethereum and Arbitrum addresses matching those that Morpho publishes for the AdaptiveCurveIRM. One market with a zero-rate model is excluded. The rule raises the rate when utilisation is above 90\% and lowers it when utilisation is below, and it adjusts the level of the curve over time, but at no point does it read any property of the collateral.
 
-Most supply reaches markets through vaults, which pool lenders' deposits and allocate them across markets at the discretion of a curator. In the archive, vaults with more than \$100k under management supply a median of 80\% of each market's lending, so curators' allocations are close to the whole of the quantity margin.
+Most supply reaches markets through vaults, which pool lenders' deposits and allocate them across markets at the discretion of a curator, who earns a performance fee. In the archive, vaults with more than \$100k under management supply a median of 80\% of each market's lending, so curators' allocations are close to the whole of the quantity margin. A curator can only allocate to markets that already exist. New markets are created, with their LLTV and oracle, by whoever deploys them, often the curator or the issuer of the collateral token. I therefore treat the choice of LLTV at launch and the ongoing allocation of funds as separate decisions.
 
 \subsection{Archive and sample}
 
-I downloaded the protocol's GraphQL API on 25 December 2026, ahead of its retirement on 31 January 2027. The archive is described in Table~\ref{tab:archive} and is available with the paper. Each count matches the total reported by the API at the time of download.
+I downloaded the protocol's GraphQL API on 25 December 2026, ahead of its retirement on 31 January 2027. Table~\ref{tab:archive} describes the archive, and each count matches the total that the API reported at the time.
 
 \begin{table}[ht]
 \centering
@@ -87,7 +90,31 @@ Vaults (with allocation history) & 1,421 (121) \\
 \end{tabular}
 \end{table}
 
-The sample keeps markets whose borrowing ever exceeded \$10m, which leaves 278 markets. Before this cut, markets whose reported size exceeds \$3bn or whose median borrow rate exceeds 100\% are dropped as data errors or manipulated markets. Removing one market with a zero-rate model then gives 277 markets on 14 chains. Table~\ref{tab:classes} groups their 140 collateral tokens into seven classes by hand.
+Table~\ref{tab:funnel} traces the sample. Markets whose reported size exceeds \$3bn or whose median borrow rate exceeds 100\% are treated as data errors or manipulated markets. The \$10m filter is applied to each market's peak borrowing over its whole life, so markets that later shrank, depegged or were wound down stay in the sample. The USR markets, for example, are included through and after their collapse.
+
+\begin{table}[ht]
+\centering
+\caption{Sample construction}\label{tab:funnel}
+\small
+\begin{tabular}{p{11cm}r}
+\toprule
+Step & Remaining \\
+\midrule
+All markets in the archive & 9,142 \\
+Markets with daily history (active, listed or with bad debt) & 3,437 \\
+\quad less 179 with implausible size (over \$3bn) or median rate (over 100\%) & \\
+Plausible markets with peak borrowing above \$1m & 715 \\
+Plausible markets with peak borrowing above \$10m & 278 \\
+Excluding one market with a zero-rate model: \textbf{sample} & \textbf{277} \\
+Markets with a charge (borrowing above \$100k in the previous month and a usable collateral price) & 266 \\
+Market-months with a charge, January 2025 to December 2026 & 2,531 \\
+Excluding 52 market-months with average borrow rates above 100\% & 2,479 \\
+\bottomrule
+\end{tabular}
+\tnote{Of the 11 sample markets without a charge, five were created in December 2026 and have no previous month in the window; four reached \$10m of borrowing only before 2025 (an sDAI market, an early Pendle principal token and two USDe markets); wFalconX had no borrowing above \$100k until December 2026; and steakEURCV has no usable collateral price.}
+\end{table}
+
+Table~\ref{tab:classes} groups the 140 collateral tokens into seven classes by hand. Synthetic and yield-bearing dollars are the largest class by peak borrowing, followed by principal tokens and BTC.
 
 \begin{table}[ht]
 \centering
@@ -108,23 +135,16 @@ Other volatile & 9 & 7 & 0.35 \\
 Total & 277 & 140 & 19.40 \\
 \bottomrule
 \end{tabular}
-\par\medskip
-\begin{minipage}{0.85\linewidth}\footnotesize Peak borrowing is the highest daily borrowing in US dollars over each market's life, summed across markets.\end{minipage}
+\tnote{Peak borrowing is the highest daily borrowing in US dollars over each market's life, summed across markets.}
 \end{table}
-
-\subsection{Selection}
-
-The \$10m filter is applied to each market's peak borrowing over its whole life, so markets that later shrank, depegged or were wound down stay in the sample. The USR markets, for example, are included through and after their collapse. The filter does remove small markets, and with them some losses: the nine markets outside the sample with more than \$10k of bad debt and plausible data account for \$0.86m, against \$2.25m inside it. Results for markets with less history are reported in Section~\ref{sec:robust}.
-
-Of the 277 markets, 266 enter the tests, because a charge requires borrowing above \$100k in the previous month and a usable collateral price. Five markets were created in December 2026 and have no previous month in the window. Four reached \$10m of borrowing only before 2025 (an sDAI market, an early Pendle principal token and two USDe markets) and were inactive in 2025 and 2026. One, wFalconX, had no borrowing above \$100k until December 2026, and one, steakEURCV, has no usable collateral price in the archive.
 
 \subsection{Prices}
 
 The API reports daily collateral and loan balances in units and in dollars, from which I derive the price of collateral in units of the loan asset. These prices match DefiLlama closely in level, with median ratios between 0.9993 and 1.0001 for the largest BTC and ETH markets. Their daily changes lag, however. The correlation of one-day returns with DefiLlama is 0.65 for cbBTC and 0.84 for WETH, and part of each move appears a day later. Over three days the correlations rise to 0.88 and 0.93. I therefore measure gap losses over a three-day window, which also allows for liquidations that are not immediate. For BTC, ETH and HYPE collateral borrowed against dollars, I use the underlying market price from DefiLlama, as in \citet{Ratnaike2026}. I remove 49 one-day spikes that reverse the next day, such as a single day on which siUSD appears at 0.26 before returning to 1.05.
 
-\subsection{Recorded losses}
+\subsection{Loss audit}
 
-Bad debt in the archive is concentrated in a few markets (Table~\ref{tab:baddebt}). I classify every market with more than \$10k of bad debt using the collateral price around the event and the market's history. A market whose reported size or rates are implausible, or whose bad debt exceeds half its peak borrowing, is labelled an oracle failure, exploit or data artefact. Within the sample, an event with no collateral fall of more than 5\% is labelled the same way. A fall in a pegged asset that has not recovered a month later is a depeg, and a fall in a volatile asset is a market price fall. Two cases are reviewed by hand and flagged as ambiguous. The first is Renzo's ezETH depeg in April 2024, which was intraday and shows as $-3.2\%$ in daily data. The second is sNUSD, which has no collateral price in the archive, but whose market fell from \$2.05m of borrowing to \$5.5k on 26 September 2026 with \$290k written off.
+Bad debt in the archive is concentrated in a few markets (Table~\ref{tab:baddebt}). I classify every market with more than \$10k of bad debt using the collateral price around the event and the market's history, by the rules set out in Appendix~\ref{app:rubric}. Two in-sample cases are reviewed by hand and flagged as ambiguous. The first is Renzo's ezETH depeg in April 2024, which was intraday and shows as $-3.2\%$ in daily data. The second is sNUSD, which has no collateral price in the archive, but whose market fell from \$2.05m of borrowing to \$5.5k on 26 September 2026 with \$290k written off. Results that use bad debt are reported with and without these two cases.
 
 \begin{table}[ht]
 \centering
@@ -140,13 +160,12 @@ In sample & Depeg & 3 & 1.51 \\
  & Market price fall & 2 & 0.73 \\
 \bottomrule
 \end{tabular}
-\par\medskip
-\begin{minipage}{0.85\linewidth}\footnotesize Markets with more than \$10k of bad debt, January 2024 to December 2026. In-sample bad debt across all 65 affected markets, small events included, totals \$2.25m; the five events listed total \$2.24m. The in-sample depegs are a Resolv RLP market (\$1.18m) and the two ambiguous cases described in the text.\end{minipage}
+\tnote{Markets with more than \$10k of bad debt, January 2024 to December 2026. The five in-sample events total \$2,240,303: a Resolv RLP depeg (\$1.18m), price falls in PEPE and Mog (\$0.73m together), and the ambiguous sNUSD (\$0.29m) and ezETH (\$0.04m) cases. Including smaller events, in-sample bad debt across all 65 affected markets totals \$2.25m.}
 \end{table}
 
-The largest entries are four sUSDX markets on Base with \$902m between them, a WETH market on Robinhood Chain with \$191m, and four markets in thinly traded tokens that all recorded bad debt on 18 December 2026. None of these meets the sample filters. Inside the sample, recorded losses are small relative to the \$19.4bn of peak borrowing, and several large depegs produced none. The clearest is USR, which traded at 0.999 on 22 March 2026, at 0.32 the next day and at 0.12 by 2 April, without any bad debt in its markets.
+The largest entries are four sUSDX markets on Base with \$902m between them, a WETH market on Robinhood Chain with \$191m, and four markets in thinly traded tokens that all recorded bad debt on 18 December 2026. None of these meets the sample filters. Inside the sample, recorded losses are small relative to the \$19.4bn of peak borrowing, and several large depegs produced none. The clearest is USR, which traded at 0.999 on 22 March 2026, at 0.32 the next day and at 0.12 by 2 April, without any bad debt in its markets. The \$10m filter removes some genuine losses: the nine plausible markets below it with more than \$10k of bad debt account for \$0.86m, against \$2.25m inside the sample.
 
-\section{An ex-ante measure of tail risk}\label{sec:charges}
+\section{A benchmark for tail risk}\label{sec:charges}
 
 For market $i$ with liquidation threshold $\ell_i$, let $R_{i,t}$ be the three-day gross return of collateral in loan units ending on day $t$. A position at its threshold has debt equal to $\ell_i$ times its collateral value, so after the return its loss per unit of debt is
 \begin{equation}
@@ -156,45 +175,49 @@ Following \citet{Ratnaike2026}, the annual charge per unit of debt has three par
 \begin{equation}
 c_i = \underbrace{\mathbb{E}[S_i]}_{\text{expected loss}} + \kappa\,\underbrace{\frac{\mathbb{E}[w_i S_i \mid L \geq \mathrm{VaR}_{99}(L)]}{w_i}}_{\text{marginal capital}}\,(1 + b_i),
 \end{equation}
-where $S_i$ is the annual sum of daily shortfalls $s_{i,t}/3$, $L = \sum_j w_j S_j$ is the loss of a lender holding every market in proportion to its borrowing $w_j$ in the previous month, $\kappa = 10\%$ is the cost of capital, and $b_i$ is a surcharge of 10\%, 25\% or 50\% when the market's share of the lender's expected shortfall exceeds 15\%, 30\% or 45\%. The annual distributions are drawn by block bootstrap, with blocks of ten days and 4,000 simulated years. At the start of each month from January 2025 to December 2026 the charge is estimated using only returns observed before that month. A token with no history of its own uses the median return of its class on each day until it has one. This gives 2,531 market-months across 266 markets with borrowing above \$100k in the previous month.
+where $S_i$ is the annual sum of daily shortfalls $s_{i,t}/3$, $L = \sum_j w_j S_j$ is the loss of a lender holding every market in proportion to its borrowing $w_j$ in the previous month, $\kappa = 10\%$ is the cost of capital, and $b_i$ is a surcharge of 10\%, 25\% or 50\% when the market's share of the lender's expected shortfall exceeds 15\%, 30\% or 45\%. The annual distributions are drawn by block bootstrap, with blocks of ten days and 4,000 simulated years. At the start of each month from January 2025 to December 2026 the charge is estimated using only returns observed before that month. A token with no history of its own uses the median return of its class on each day until it has one. Section~\ref{sec:robust} reports results without this imputation.
 
-Charges are positive for most BTC and ETH markets, with medians of 0.94\% and 1.80\% a year, and zero for most pegged collateral, where the median is 0.00\% for synthetic dollars, credit and principal tokens. They are skewed: the largest synthetic dollar charge, 144.7\%, belongs to USR markets after the collapse.
+Charges are positive for most BTC and ETH markets, with medians of 0.94\% and 1.80\% a year, and zero for most pegged collateral, where the median is 0.00\% for synthetic dollars, credit and principal tokens. They are skewed: the largest synthetic dollar charge, 144.7\%, belongs to USR markets after the collapse. Because many charges are zero, regressions use $\log(1 + c_i)$ with $c_i$ in per cent a year.
 
-\section{Do rates price tail risk?}\label{sec:rates}
+The charge is a benchmark of risk, not a claim about the price that markets should set. It depends on the liquidation threshold, which is itself one of the margins studied below. Where the question is whether a margin responds to the collateral's risk independently of the threshold, I use the collateral's ex-ante one-in-a-hundred three-day fall in its place.
 
-Table~\ref{tab:rates} compares the charge with what followed and with what borrowers paid. Because many charges are zero, regressions use $\log(1 + c_i)$ with $c_i$ in per cent a year. Each month I compute the Spearman correlation across markets and report its average over the 24 months, with a t-statistic from the monthly series. Market-months with average borrow rates above 100\% (52 of 2,531) are dropped as broken markets.
+\section{Pricing tests: rates, terms and curators}\label{sec:pricing}
+
+\subsection{Rates}
+
+Table~\ref{tab:rates} compares the charge with what followed and with what borrowers paid. Each month I compute the Spearman correlation across markets and report its average over the 24 months, with a t-statistic from the monthly series and one corrected for autocorrelation, since forward windows overlap.
 
 \begin{table}[ht]
 \centering
 \caption{Charges, losses and borrow rates}\label{tab:rates}
 \small
-\begin{tabular}{lrr}
+\begin{tabular}{lrrr}
 \toprule
- & Estimate & t \\
+ & Estimate & t & Newey-West t \\
 \midrule
-\multicolumn{3}{l}{\textit{Mean monthly Spearman correlation}} \\
-Charge and realised gap loss, next three months & 0.28 & 8.28 \\
-Past three-month gap loss and the next three months & 0.23 & 2.95 \\
-Borrow rate and charge & $-0.48$ & $-30.70$ \\
-Borrow rate and realised gap loss, next three months & $-0.09$ & $-4.26$ \\
-Utilisation and charge & 0.02 & 0.46 \\
+\multicolumn{4}{l}{\textit{Mean monthly Spearman correlation}} \\
+Charge and realised gap loss, next three months & 0.28 & 8.28 & 6.48 \\
+Past three-month gap loss and the next three months & 0.23 & 2.95 & \\
+Borrow rate and charge & $-0.48$ & $-30.70$ & $-28.00$ \\
+Borrow rate and realised gap loss, next three months & $-0.09$ & $-4.26$ & $-3.21$ \\
+Utilisation and charge & 0.02 & 0.46 & \\
 \midrule
-\multicolumn{3}{l}{\textit{Borrow rate (\% a year) on log(1 + charge)}} \\
-Month $\times$ loan asset and chain fixed effects & $-0.66$ & $-1.87$ \\
-\quad adding utilisation and LLTV & $-0.67$ & $-1.84$ \\
-\quad adding collateral class fixed effects & $-0.02$ & $-0.05$ \\
+\multicolumn{4}{l}{\textit{Borrow rate (\% a year) on $\log(1 + c)$}} \\
+Month $\times$ loan asset and chain fixed effects & $-0.66$ & $-1.87$ & \\
+\quad adding utilisation and LLTV & $-0.67$ & $-1.84$ & \\
+\quad adding collateral class fixed effects & $-0.02$ & $-0.05$ & \\
 \midrule
-\multicolumn{3}{l}{\textit{Bad debt within three months (\% of market-months)}} \\
-Top quartile of charge / other quartiles & 10.2 / 5.4 & \\
+\multicolumn{4}{l}{\textit{Bad debt within three months (\% of market-months)}} \\
+Top quartile of charge / other quartiles & 10.2 / 5.4 & & \\
+\quad excluding the two ambiguous cases & 10.7 / 5.3 & & \\
 \bottomrule
 \end{tabular}
-\par\medskip
-\begin{minipage}{0.9\linewidth}\footnotesize 2,479 market-months, January 2025 to December 2026. Regressions cluster standard errors by collateral token (134 clusters).\end{minipage}
+\tnote{2,479 market-months, January 2025 to December 2026. Newey-West t-statistics use three lags. Regressions cluster standard errors by collateral token (134 clusters).}
 \end{table}
 
 The charge predicts losses better than recent losses do, as a measure that uses the whole earlier history of each collateral should, and it also picks out the markets where bad debt occurs. Rates show the opposite relation. Across all markets they fall as the charge rises, and the regression with month by loan asset fixed effects gives a coefficient of $-0.66$. Once collateral class is held fixed the coefficient is zero. Rates differ between classes, but in the wrong direction, and within a class they carry no information about tail risk.
 
-Figure~\ref{fig:rates} shows the pattern by class. BTC and ETH, the two classes with the highest median charges apart from the small group of other volatile tokens, have the lowest median rates, at 3.5\% and 3.9\%. Principal tokens, credit and synthetic dollars, with median charges of zero, pay between 5.9\% and 7.5\%. A rule that responds only to utilisation makes this outcome likely: demand to borrow against yield-bearing collateral is strong, because the collateral itself earns a return, and that demand keeps utilisation and therefore rates high regardless of the risk.
+Figure~\ref{fig:rates} shows the pattern by class. BTC and ETH, the two classes with the highest median charges apart from the small group of other volatile tokens, have the lowest median rates, at 3.5\% and 3.9\%. Principal tokens, credit and synthetic dollars, with median charges of zero, pay between 5.9\% and 7.5\%. A rule that responds only to utilisation makes this outcome likely. Demand to borrow against yield-bearing collateral is strong, because the collateral itself earns a return, and that demand keeps utilisation and therefore rates high regardless of the risk.
 
 \begin{figure}[ht]
 \centering
@@ -202,69 +225,142 @@ Figure~\ref{fig:rates} shows the pattern by class. BTC and ETH, the two classes 
 \caption{Ex-ante risk charges (a) and average borrow rates (b) by collateral class, one point per market (265 markets), bars at class medians, classes ordered by median charge. Panel a uses a symmetric log scale so that zero charges remain visible. The market-level rank correlation between rate and charge is $-0.46$.}\label{fig:rates}
 \end{figure}
 
-\section{Do contract terms and quantities price tail risk?}\label{sec:terms}
+\subsection{What rates do signal: a within-cluster test}
 
-If rates cannot respond to collateral, lenders can still protect themselves by lending less against each unit of collateral or by lending less in riskier markets. Table~\ref{tab:quantities} tests both. To keep the risk measure separate from the LLTV, which enters the charge, I use the collateral's ex-ante one-in-a-hundred three-day fall for the LLTV test.
+If rates carry no information about collateral risk, they may still carry information about something else. To find out, I compare markets that share a collateral class and a loan asset in the same month, which removes the differences between asset types that drive the cross-class pattern. Within such a cluster, the AdaptiveCurveIRM sets rates by utilisation, while the charge varies with each market's LLTV and collateral. I define each market's rate deviation as its borrow rate less the cluster-month mean, and its residual underpricing as its charge less that deviation. Outcomes are the share of the market's debt liquidated over the following one and three months, and its realised gap loss over three months. The sample is the 1,808 market-months in the 365 cluster-months that hold at least two markets.
 
 \begin{table}[ht]
 \centering
-\caption{Contract terms and quantities}\label{tab:quantities}
+\caption{Within-cluster rate deviation, charge and later outcomes}\label{tab:wedge}
+\small
+\begin{tabular}{lrrr}
+\toprule
+Outcome & Regressor & Estimate & t \\
+\midrule
+Liquidated share, next month & Residual underpricing & $-0.198$ & $-2.06$ \\
+Liquidated share, next three months & Residual underpricing & $-0.319$ & $-2.65$ \\
+Gap loss, next three months & Residual underpricing & $-0.097$ & $-0.58$ \\
+\midrule
+Liquidated share, next three months & Charge & 0.026 & 0.16 \\
+ & Rate deviation & 0.391 & 2.79 \\
+Gap loss, next three months & Charge & 1.030 & 2.01 \\
+ & Rate deviation & 0.336 & 2.39 \\
+\bottomrule
+\end{tabular}
+\tnote{Clusters are collateral class by loan asset (29 clusters, 365 cluster-months with two or more markets, 1,808 market-months). All regressions include cluster $\times$ month fixed effects and control for utilisation and LLTV; outcomes are winsorised at 1\% and 99\%; standard errors are clustered by collateral token. The liquidated share is the debt repaid by liquidators as a percentage of average debt.}
+\end{table}
+
+Table~\ref{tab:wedge} shows that residual underpricing predicts fewer liquidations, not more. Entering the two parts separately explains why. A market whose rate is above its peers' sees more of its debt liquidated over the next three months and larger gap losses, while the charge predicts gap losses but not liquidations. Within a cluster, a high rate under this rule means high utilisation, and high utilisation means that borrowers are stretched. The rate therefore signals crowded borrowing, which leads to liquidations, while the charge signals the collateral's own gap risk, which leads to losses. Neither is a substitute for the other, and the rate rule prices only the first.
+
+\subsection{Static terms and dynamic quantities}
+
+If rates cannot respond to collateral, lenders can still protect themselves by lending less against each unit of collateral or by lending less in riskier markets. Table~\ref{tab:quantities} separates the static decision, the LLTV set at launch, from the dynamic ones: supply flows, curators' reallocation across markets they already fund, and curators' entry into markets they do not yet fund.
+
+\begin{table}[ht]
+\centering
+\caption{Static terms and dynamic quantities}\label{tab:quantities}
 \small
 \begin{tabular}{p{9.4cm}rrr}
 \toprule
  & Estimate & t & N \\
 \midrule
+\multicolumn{4}{l}{\textit{Static: market creation}} \\
 LLTV at launch on ex-ante 1-in-100 three-day fall (\% points) & $-0.0057$ & $-4.31$ & 265 \\
+\midrule
+\multicolumn{4}{l}{\textit{Dynamic: supply}} \\
 Next-month supply growth on log charge & 0.069 & 2.31 & 1,863 \\
 \quad within collateral class, with lagged growth & $-0.005$ & $-0.26$ & 1,863 \\
-Curator allocation growth on log charge, vault $\times$ month fixed effects & 0.006 & 0.30 & 4,976 \\
-\quad within collateral class & $-0.028$ & $-1.64$ & 4,976 \\
 Placebo: past supply growth on log charge three months ahead & $-0.062$ & $-0.71$ & 1,266 \\
 \midrule
-\multicolumn{4}{l}{\textit{Curator entry into a new market (\% of candidate vault-market-months)}} \\
-Log charge, vault $\times$ month fixed effects & $-0.040$ & $-0.16$ & 13,086 \\
+\multicolumn{4}{l}{\textit{Dynamic: curator reallocation (vault $\times$ month fixed effects)}} \\
+Allocation growth on log charge & 0.006 & 0.30 & 4,976 \\
+\quad within collateral class & $-0.028$ & $-1.64$ & 4,976 \\
+\midrule
+\multicolumn{4}{l}{\textit{Dynamic: curator entry, \% of candidate vault-market-months (vault $\times$ month FE)}} \\
+Log charge & $-0.040$ & $-0.16$ & 13,086 \\
 \quad within collateral class & 0.050 & 0.24 & 13,086 \\
 Ex-ante 1-in-100 three-day fall, controlling for LLTV & $-0.002$ & $-0.08$ & 13,086 \\
 Utilisation (same regression as the first entry row) & 3.72 & 4.45 & 13,086 \\
 \bottomrule
 \end{tabular}
-\par\medskip
-\begin{minipage}{0.95\linewidth}\footnotesize Supply and allocation growth are log changes in the following month. Supply regressions include month $\times$ loan asset and chain fixed effects, and control for the borrow rate and utilisation. Allocation regressions cover 101 vaults. Entry regressions cover 91 vaults choosing among markets with their loan asset and chain that they did not yet fund, with 235 entries (a 1.8\% monthly rate), and control for the borrow rate and utilisation. Standard errors are clustered by collateral token.\end{minipage}
+\tnote{Supply and allocation growth are log changes in the following month. Supply regressions include month $\times$ loan asset and chain fixed effects and control for the borrow rate and utilisation. Reallocation regressions cover 101 vaults. Entry regressions cover 91 vaults choosing among markets with their loan asset and chain that they did not yet fund, with 235 entries (a 1.8\% monthly rate), and control for the borrow rate and utilisation. Standard errors are clustered by collateral token.}
 \end{table}
 
-The LLTV responds to risk. A collateral token whose ex-ante tail fall is ten points larger is given a threshold about six points lower, and the rank correlation between the two at launch is $-0.32$. Market creators and the curators who choose which markets to fund appear to use the threshold as their main protection.
+The LLTV responds to risk. A collateral token whose ex-ante tail fall is ten points larger is given a threshold about six points lower, and the rank correlation between the two at launch is $-0.32$. Whoever creates a market appears to use the threshold as the main protection for lenders.
 
-Quantities do not add to this. Supply grows faster in markets with higher charges when all markets are pooled, which reflects flows into BTC and ETH markets, but within a class the coefficient is close to zero. Comparing how the same vault moves funds across markets in the same month, allocations do not move away from markets with higher charges, and within a class the coefficient is small and insignificant. The placebo regression finds no relation between past flows and future charges. The decision to fund a market for the first time gives the cleanest view of curators' choices, since it compares markets that a vault could fund with those it does. Entry responds strongly to utilisation, the signal that the rate rule itself follows, and not at all to the charge or to the collateral's tail risk.
+The dynamic margins do not add to this. Supply grows faster in markets with higher charges when all markets are pooled, which reflects flows into BTC and ETH markets, but within a class the coefficient is close to zero, and the placebo regression finds no relation between past flows and future charges. Comparing how the same vault moves funds across markets in the same month, allocations do not move away from markets with higher charges. The decision to fund a market for the first time gives the cleanest view of curators' choices, because it compares the markets a vault could fund with those it does. Entry responds strongly to utilisation, the signal that the rate rule itself follows, and not at all to the charge or to the collateral's tail risk.
 
-The USR collapse provides a test of whether curators react to a realised tail event in comparable collateral. I compare each vault's portfolio share in the 21 other synthetic and yield dollar markets with its share in 87 markets of other classes, over 45 days either side of 23 March 2026. The test uses vault-market pairs active in the 30 days before, treats exits as zero shares, and includes vault by day and vault by market fixed effects. The share of synthetic dollar markets rises by 7.1 points after the event (t = 1.28), by 9.1 points over 30 days (t = 1.95) and by 5.1 points over 60 days (t = 0.92). Their shares were already rising in the weeks before the collapse, so these estimates cannot be read as causal, but they give no sign that curators withdrew from similar collateral after a large depeg.
+\subsection{Why curators ignore tail risk}
 
-\section{Borrowers}\label{sec:borrowers}
+Curators who chase utilisation and ignore tail risk may differ in their incentives or their capacity. Table~\ref{tab:vaults} interacts the charge and utilisation with four vault characteristics, each split at its median: size (\$4.1m of allocations), breadth (three markets), performance fee (5\%) and age (11 months). A final regression adds the market's supply growth in the previous month, as a proxy for demand from lenders that the rate does not capture, including demand driven by incentive payments, which are not in the archive.
 
-Borrowers choose how close to run to their liquidation threshold. I compute each position's health factor at the start of each month from its debt, its collateral, the collateral price in loan units and the LLTV, and summarise each market by the debt-weighted median. Against the API's own snapshot on 25 December 2026 the measure gives 1.69 for the largest cbBTC market against 1.71, 1.02 for reUSD against 1.01 and 1.06 for siUSD against 1.08. In about 8\% of synthetic dollar market-months the median falls below one, which happens where oracles price at the peg while the market price has fallen; these market-months are excluded.
+\begin{table}[ht]
+\centering
+\caption{Curator entry by vault type}\label{tab:vaults}
+\small
+\begin{tabular}{lrrrr}
+\toprule
+ & \multicolumn{2}{c}{Log charge} & \multicolumn{2}{c}{Utilisation} \\
+Interaction with & Base & $\times$ group & Base & $\times$ group \\
+\midrule
+Large vault & $-0.16$ ($-0.83$) & 0.28 (1.04) & 3.82 (4.22) & $-0.19$ ($-0.19$) \\
+Diversified vault & 0.03 (0.20) & $-0.26$ ($-0.71$) & 2.27 (3.43) & 4.94 (2.84) \\
+High-fee vault & 0.17 (0.64) & $-0.46$ ($-1.90$) & 3.20 (3.71) & 1.58 (1.46) \\
+Older vault & $-0.53$ ($-1.18$) & 0.82 (1.87) & 5.41 (4.86) & $-3.91$ ($-3.76$) \\
+\midrule
+ & \multicolumn{2}{c}{Log charge} & Utilisation & Prior inflow \\
+Adding prior-month supply growth & \multicolumn{2}{c}{$-0.12$ ($-0.56$)} & 1.19 (0.96) & 1.02 (4.46) \\
+\bottomrule
+\end{tabular}
+\tnote{Dependent variable: entry into a market the vault does not yet fund, in per cent. t-statistics in brackets, clustered by collateral token. All regressions include vault $\times$ month fixed effects and control for the borrow rate. 13,086 candidate vault-market-months (10,647 in the last row).}
+\end{table}
+
+No group of vaults responds to the charge. High-fee vaults lean slightly away from risky markets and older vaults slightly towards them, but neither interaction is significant at 5\%. The response to utilisation is stronger among diversified vaults and weaker among older ones. Once the market's inflows in the previous month are added, they absorb the utilisation effect: curators enter markets into which lenders' money is already flowing. The evidence fits delegated managers who compete on headline yield and follow flows, with no group paid or placed to price the tail. Incentive payments may explain part of the flow, and testing that needs data the archive does not hold.
+
+\subsection{An illustrative non-response: the USR collapse}
+
+\begin{center}
+\fbox{\begin{minipage}{0.93\linewidth}\small
+\textbf{The USR collapse.} USR, a synthetic dollar, fell from 0.999 on 22 March 2026 to 0.12 on 2 April. If curators update their view of a collateral class after a large tail event, they should cut exposure to similar collateral afterwards. I compare each vault's portfolio share in the 21 other synthetic and yield dollar markets with its share in 87 markets of other classes, over 45 days either side of 23 March. The test uses vault-market pairs active in the 30 days before, treats exits as zero shares, and includes vault by day and vault by market fixed effects. The synthetic dollar share rises by 7.1 points after the event (t = 1.28), by 9.1 points over 30 days (t = 1.95) and by 5.1 points over 60 days (t = 0.92). Those shares were already rising in the weeks before the collapse, so the parallel-trends condition fails and the estimates are not causal. They give no sign that curators withdrew from similar collateral after a large depeg.
+\end{minipage}}
+\end{center}
+
+\section{Borrower buffers and deleveraging}\label{sec:borrowers}
+
+\subsection{Cushions}
+
+Borrowers choose how close to run to their liquidation threshold. I compute each position's health factor at the start of each month from its debt, its collateral, the collateral price in loan units and the LLTV, and summarise each market by the debt-weighted median. Against the API's own snapshot on 25 December 2026, the measure gives 1.69 for the largest cbBTC market against 1.71, 1.02 for reUSD against 1.01 and 1.06 for siUSD against 1.08. In about 8\% of synthetic dollar market-months the median falls below one, which happens where oracles price at the peg while the market price has fallen. These market-months are excluded from the cushion tests.
 
 The cushion is the percentage fall in collateral value that takes the median position to its threshold, $100(1 - 1/h)$ for health factor $h$. If borrowers kept the chance of a tail move reaching their threshold constant, the cushion would scale one for one with the collateral's tail risk. Table~\ref{tab:cushion} regresses the log cushion on the log of the ex-ante one-in-a-hundred three-day fall.
 
 \begin{table}[ht]
 \centering
 \caption{Elasticity of borrower cushions to collateral tail risk}\label{tab:cushion}
-\small
-\begin{tabular}{lrrr}
+\footnotesize
+\begin{tabular}{llrrrr}
 \toprule
-Specification & Elasticity & s.e. & t against 1 \\
+Sample & Specification & Elasticity & s.e. & t against 1 & N \\
 \midrule
-Pooled, no fixed effects (the line in Figure~\ref{fig:cushion}) & 0.45 & 0.050 & $-11.01$ \\
-Month $\times$ loan and chain fixed effects, equal weight & 0.37 & 0.056 & $-11.25$ \\
-\quad debt-weighted & 0.44 & 0.056 & $-10.00$ \\
-Adding class fixed effects, rate and utilisation, equal weight & 0.21 & 0.048 & $-16.4$ \\
-\quad debt-weighted & 0.15 & 0.042 & $-20.1$ \\
-Month $\times$ loan $\times$ class $\times$ chain cells, with rate and utilisation & 0.12 & 0.056 & $-15.67$ \\
+All markets & Pooled, no fixed effects (Figure~\ref{fig:cushion}) & 0.45 & 0.050 & $-11.01$ & 2,146 \\
+ & Month $\times$ loan, chain FE & 0.37 & 0.056 & $-11.25$ & 2,146 \\
+ & \quad debt-weighted & 0.44 & 0.056 & $-10.00$ & 2,146 \\
+ & Adding class FE, rate, utilisation & 0.21 & 0.048 & $-16.40$ & 2,146 \\
+ & \quad debt-weighted & 0.15 & 0.042 & $-20.10$ & 2,146 \\
+ & Interacted month $\times$ loan $\times$ class $\times$ chain & 0.12 & 0.056 & $-15.67$ & 2,146 \\
+\midrule
+Volatile collateral & Month $\times$ loan, chain FE & 0.33 & 0.113 & $-5.95$ & 1,308 \\
+ & \quad debt-weighted & 0.26 & 0.052 & $-14.29$ & 1,308 \\
+ & Adding class FE, rate, utilisation & 0.27 & 0.079 & $-9.27$ & 1,308 \\
+ & \quad debt-weighted & 0.21 & 0.086 & $-9.12$ & 1,308 \\
+\midrule
+Pegged collateral & Adding class FE, rate, utilisation & 0.07 & 0.056 & $-16.71$ & 838 \\
+ & \quad debt-weighted & 0.08 & 0.032 & $-28.81$ & 838 \\
 \bottomrule
 \end{tabular}
-\par\medskip
-\begin{minipage}{0.92\linewidth}\footnotesize 2,146 market-months. Standard errors are clustered by collateral token. The last row uses fully interacted fixed-effect cells, the specification of the independent recheck in Section~\ref{sec:robust}.\end{minipage}
+\tnote{Volatile collateral is BTC, ETH, HYPE and other volatile tokens (107 markets); pegged collateral is synthetic dollars, credit and real-world assets and principal tokens (155 markets). Standard errors are clustered by collateral token.}
 \end{table}
 
-Every specification rejects full adjustment. With month by loan asset fixed effects, a doubling of tail risk raises the cushion by 29 to 36\%, and within a class by 9 to 16\%. Figure~\ref{fig:cushion} shows the relation. Borrowers against pegged collateral keep cushions of a few per cent, which is large relative to the small moves those assets usually make but small relative to the depegs that occur. Borrowers against volatile collateral keep larger cushions, though not large enough to match the risk. The median cushion is 26.7\% for BTC and 6.4\% for ETH markets, against median tail falls of 10.1\% and 3.3\%.
+Every specification rejects full adjustment. With month by loan asset fixed effects, a doubling of tail risk raises the cushion by 29 to 36\%, and within a class by 9 to 16\%. The concern that mismeasured health factors on pegged collateral attenuate the estimate does not apply to the volatile subsample, where the oracle and the market price agree, and there the elasticity is 0.21 to 0.33. On pegged collateral, cushions hardly respond to tail risk at all. Figure~\ref{fig:cushion} shows the relation. The median cushion is 26.7\% for BTC and 6.4\% for ETH markets, against median tail falls of 10.1\% and 3.3\%.
 
 \begin{figure}[ht]
 \centering
@@ -272,13 +368,55 @@ Every specification rejects full adjustment. With month by loan asset fixed effe
 \caption{Debt-weighted median cushion to liquidation against the collateral's ex-ante one-in-a-hundred three-day fall, 2,146 market-months, log scales. The dark line is the pooled fit without fixed effects (first row of Table~\ref{tab:cushion}), with slope 0.45; the dashed line has slope one, the cushion that would scale one for one with risk.}\label{fig:cushion}
 \end{figure}
 
-The behaviour after price falls points the same way. Using the repayment and liquidation ledgers, I measure the share of a market's debt repaid by borrowers, net of new borrowing, and the share liquidated over the following week, for market-days with more than \$1m of debt. Liquidations rise with the market's own collateral fall (coefficient $-0.010$ per point of three-day fall, t = $-2.20$), while voluntary net repayment does not respond to the market's own fall. Net repayment does rise after falls in other collateral of the same class (t = $-2.88$ with market fixed effects), but the effect disappears once day fixed effects are added (t = 0.74). Borrowers reduce debt on days when the whole market falls, and the data show no deleveraging specific to stress in shared collateral.
+\subsection{Debt near the threshold}
 
-\section{Robustness}\label{sec:robust}
+A median can hide a tail of borrowers running close to liquidation, as in looped positions that recycle borrowed funds into more collateral. Table~\ref{tab:near} uses the share of each market's debt within 10\% of its threshold, a health factor below 1.10, as the outcome. It includes every position, so it does not depend on excluding market-months with a median below one.
 
-Table~\ref{tab:robust} repeats the main tests on subsamples. The results hold when the largest market, a Base cbBTC market with 88,395 positions, is excluded, and when each of the four largest chains is left out in turn. They also hold when markets with less than 180 days of their own price history are dropped, and when the first quarter of 2026, which contains the USR collapse, is removed. Varying the cost of capital between 6\% and 14\% leaves the correlations unchanged (0.281 and 0.277 with later losses). The rate regression is the weakest result, with t-statistics between $-0.77$ and $-2.20$, and I rely on the rank correlations and the class comparison for the claim about rates.
+\begin{table}[ht]
+\centering
+\caption{Share of debt within 10\% of liquidation}\label{tab:near}
+\small
+\begin{tabular}{lrrrr}
+\toprule
+ & \multicolumn{2}{c}{Month $\times$ loan, chain FE} & \multicolumn{2}{c}{Adding class FE} \\
+ & Equal & Debt-weighted & Equal & Debt-weighted \\
+\midrule
+Log ex-ante tail fall & $-12.05$ ($-5.56$) & $-14.04$ ($-6.93$) & $-6.65$ ($-3.67$) & $-5.24$ ($-3.11$) \\
+LLTV & 158.1 (4.08) & 246.8 (2.43) & 141.5 (3.92) & 124.0 (2.84) \\
+Borrow rate & 0.08 (0.40) & 0.19 (0.61) & $-0.35$ ($-2.19$) & $-0.65$ ($-3.05$) \\
+Utilisation & 5.5 (0.67) & $-32.9$ ($-1.71$) & 14.2 (1.85) & 10.9 (0.83) \\
+\bottomrule
+\end{tabular}
+\tnote{Dependent variable: percentage of the market's debt in positions with a health factor below 1.10 (mean 46.7\%). 2,172 market-months. t-statistics in brackets, clustered by collateral token.}
+\end{table}
 
-Leaving out Ethereum lowers the debt-weighted cushion elasticity from 0.15 to 0.04, which moves the estimate further from full adjustment and not towards it. Estimated separately, the within-class elasticity is 0.24 on Ethereum (0.17 debt-weighted, 171 markets) and 0.10 on the other chains (0.04 debt-weighted, 91 markets). The other chains hold 77\% of their debt in BTC and ETH markets, where tail risk varies little within a class, so the within-class estimate there rests on little variation. Without class fixed effects their debt-weighted elasticity is 0.38, close to the pooled value. The borrower result therefore does not depend on Ethereum's market structure. Excluding the two ambiguous bad-debt cases leaves the bad-debt comparison at 10.7\% against 5.3\%.
+Borrowers keep less debt near the threshold where tail risk is higher, by 8 to 10 points for a doubling of tail risk across all markets and by 3.6 to 4.6 points within a class. The LLTV has the larger effect: a threshold ten points higher goes with 12 to 25 points more debt within 10\% of liquidation. The static term that protects lenders also determines how close borrowers can run, and markets with high thresholds on pegged collateral hold the largest share of debt near the edge.
+
+\subsection{Deleveraging after price falls}
+
+The repayment and liquidation ledgers show how borrowers respond to price falls. For market-days with more than \$1m of debt, I measure the share of a market's debt repaid by borrowers, net of new borrowing, and the share liquidated over the following week. I relate both to the market's own three-day collateral return and to the average return of other collateral in the same class, keeping only falls.
+
+\begin{table}[ht]
+\centering
+\caption{Deleveraging after own and peer collateral falls}\label{tab:delev}
+\footnotesize
+\begin{tabular}{lrrrr}
+\toprule
+ & \multicolumn{2}{c}{Market FE} & \multicolumn{2}{c}{Market and day FE} \\
+ & Own fall & Peer fall & Own fall & Peer fall \\
+\midrule
+Net repayment, next week (\%) & 0.027 (0.35) & $-0.423$ ($-2.88$) & $-0.046$ ($-0.54$) & 0.132 (0.74) \\
+Liquidated, next week (\%) & $-0.010$ ($-2.20$) & $-0.007$ ($-1.62$) & $-0.010$ ($-2.24$) & $-0.004$ ($-0.84$) \\
+\bottomrule
+\end{tabular}
+\tnote{Falls are three-day returns in per cent, set to zero when positive, so a negative coefficient means more repayment or liquidation after larger falls. Outcomes are percentages of the market's debt. 56,009 market-days in 273 markets. t-statistics in brackets, clustered by collateral token.}
+\end{table}
+
+Liquidations rise with the market's own fall, while voluntary net repayment does not respond to it. Net repayment does rise after falls in other collateral of the same class, but the effect disappears once day fixed effects are added. Borrowers reduce debt on days when the whole market falls, and the data show no deleveraging specific to stress in shared collateral. In on-chain lending, aggregate shocks dominate contagion through common collateral.
+
+\section{Robustness and threats to identification}\label{sec:robust}
+
+Table~\ref{tab:robust} repeats the main tests on subsamples and with alternative constructions. The results hold when the largest market, a Base cbBTC market with 88,395 positions, is excluded, and when each of the four largest chains is left out in turn. They also hold when markets with less than 180 days of their own price history are dropped, and when the first quarter of 2026, which contains the USR collapse, is removed. Varying the cost of capital between 6\% and 14\% leaves the correlations unchanged.
 
 \begin{table}[ht]
 \centering
@@ -287,7 +425,7 @@ Leaving out Ethereum lowers the debt-weighted cushion elasticity from 0.15 to 0.
 \begin{tabular}{lrcccc}
 \toprule
  & & Charge and & Rate and & \multicolumn{2}{c}{Cushion elasticity} \\
-Sample & Markets & later loss & charge & equal & debt \\
+Sample or construction & Markets & later loss & charge & equal & debt \\
 \midrule
 Baseline & 265 & 0.28 (8.3) & $-0.48$ ($-30.7$) & 0.21 & 0.15 \\
 Excluding Base cbBTC market & 264 & 0.28 (8.4) & $-0.48$ ($-30.5$) & 0.21 & 0.16 \\
@@ -297,24 +435,79 @@ Excluding HyperEVM & 245 & 0.28 (7.7) & $-0.45$ ($-26.0$) & 0.20 & 0.15 \\
 Excluding Arbitrum One & 251 & 0.27 (7.8) & $-0.48$ ($-29.5$) & 0.21 & 0.15 \\
 Own price history of 180 days or more & 144 & 0.38 (5.2) & $-0.45$ ($-19.9$) & 0.34 & 0.27 \\
 Excluding 2026 Q1 & 261 & 0.30 (8.1) & $-0.49$ ($-34.9$) & 0.22 & 0.16 \\
+\midrule
+Non-overlapping three-day loss windows & 265 & 0.23 (4.9) & & & \\
+Charges without class-median imputation & 265 & 0.48 (5.6) & $-0.11$ ($-5.5$) & & \\
+Cost of capital 6\% / 14\% & 265 & 0.28 / 0.28 & $-0.48$ / $-0.48$ & & \\
 \bottomrule
 \end{tabular}
-\par\medskip
-\begin{minipage}{0.95\linewidth}\footnotesize Mean monthly Spearman correlations with t-statistics in brackets. Cushion elasticities are from the specification with class fixed effects; every one is significantly below one.\end{minipage}
+\tnote{Mean monthly Spearman correlations with t-statistics in brackets; the first two rows of the lower panel use Newey-West t-statistics with three lags. Cushion elasticities are from the specification with class fixed effects; every one is significantly below one.}
 \end{table}
+
+Three construction choices deserve comment. Forward windows in consecutive months overlap, so I report Newey-West t-statistics, and measuring realised losses on strictly non-overlapping three-day windows lowers the correlation with the charge from 0.28 to 0.23 with a t-statistic of 4.9. Imputing class-median returns for young tokens could make the charge look predictive by borrowing the history of their class. Without imputation, missing days contribute no loss, charges for young tokens fall to zero, and the correlation with later losses rises to 0.48. Rates remain negatively related to this version of the charge, though less strongly, at $-0.11$. The weaker relation has a simple source. Without imputation, 577 market-months lose a positive charge, all of them young BTC, ETH, HYPE and other volatile markets, many on newer chains, with a median rate of 2.5\%. They join the zero-charge group alongside pegged markets with a median rate of 6.3\%, and the share of market-months with a zero charge rises from 59\% to 82\%, which flattens the rank relation with rates. Finally, the rate regression is the weakest result throughout, with t-statistics between $-0.77$ and $-2.20$, and I rely on the rank correlations and the class comparison for the claim about rates.
+
+Leaving out Ethereum lowers the debt-weighted cushion elasticity from 0.15 to 0.04, which moves the estimate further from full adjustment and not towards it. Estimated separately, the within-class elasticity is 0.24 on Ethereum (0.17 debt-weighted, 171 markets) and 0.10 on the other chains (0.04 debt-weighted, 91 markets). The other chains hold 77\% of their debt in BTC and ETH markets, where tail risk varies little within a class, so the within-class estimate there rests on little variation. Without class fixed effects their debt-weighted elasticity is 0.38, close to the pooled value. The borrower result therefore does not depend on Ethereum's market structure.
 
 A separate script, written independently and run in a fresh process on the saved data, reproduces the two headline correlations exactly and gives a cushion elasticity of 0.12 with fully interacted fixed effects.
 
-Three limits remain. Rates and health factors come from daily snapshots that lag and miss intraday moves, which matters most for pegged collateral. Some oracles price at the peg while markets do not, so health factors in depegged markets are measured with error. Incentive payments to lenders are not in the archive, so I cannot test whether they explain why quantities ignore risk.
+The main threats to identification are as follows. The rate rule is fixed by design, which makes the absence of risk in rates mechanical within a class. The contribution is to show how the other margins respond to that constraint, and those tests rest on timing and fixed effects, not on random assignment. Curators may respond to information the archive does not hold, above all incentive payments to lenders, which could explain why flows follow yield. Rates and health factors come from daily snapshots that lag and miss intraday moves, which matters most for pegged collateral, and oracles that price at the peg make health factors in depegged markets unreliable. The volatile-collateral results are not exposed to this problem.
 
 \section{Conclusion}\label{sec:conclusion}
 
-On a protocol where every market sets its rate by the same rule, collateral risk is priced through contract terms and only partly through borrower behaviour. An ex-ante charge built from earlier data ranks markets by their later losses and by the incidence of bad debt, while rates rank them in reverse across classes and not at all within one. Liquidation thresholds respond to tail risk, but lenders' supply and curators' allocations do not, and borrowers widen their cushions by much less than their risk requires. The pattern fits a market in which the price of credit is set by demand to borrow and the protection of lenders rests on a single contract term chosen once, when the market is created. A risk-based component in the rate, of the kind set out in \citet{Ratnaike2026}, would give lenders a second tool and borrowers a reason to hold more of a buffer against the risks they choose.
+On a protocol where every market sets its rate by the same rule, collateral risk is priced once, when a market is created, and only partly afterwards. A benchmark charge built from earlier data ranks markets by their later losses and by the incidence of bad debt, while rates rank them in reverse across classes and not at all within one. Within a cluster, rates signal crowded borrowing and the liquidations that follow, not the collateral's gap risk. Liquidation thresholds respond to tail risk, but lenders' supply and curators' allocations and entry do not, and curators of every kind follow utilisation and inflows. Borrowers widen their cushions by much less than their risk requires, on volatile collateral as well as pegged, and higher thresholds let more debt sit near the edge.
+
+The pattern fits a market in which the price of credit is set by demand to borrow and the protection of lenders rests on a single contract term chosen at launch. Two changes would add a second line of defence. A risk-based component in the rate, of the kind set out in \citet{Ratnaike2026}, would make borrowers pay for the tail and give them a reason to hold larger buffers. And curator mandates or disclosures that report each vault's exposure to collateral tail risk, alongside its yield, would give delegated managers a reason to price what the rate rule cannot.
 
 \section*{Data and code availability}
 
 The archive is available on the \texttt{morpho-archive} branch of \url{https://github.com/Yasanji/SystematicTradingResearch}, with a README and checksums. The analysis notebook, the intermediate data and the independent recheck script are in the \texttt{rates-by-rule} folder of the same repository.
 
+\appendix
+
+\section{Bad-debt classification rules}\label{app:rubric}
+
+Every market with more than \$10k of bad debt between January 2024 and December 2026 is classified by the first rule below that applies. The full list, with each market's identifier, dates, amount, label and reason, is in \texttt{bad\_debt\_events.csv}.
+
+\begin{table}[ht]
+\centering
+\caption{Classification rules}\label{tab:rubric}
+\small
+\begin{tabular}{p{3.8cm}p{10.2cm}}
+\toprule
+Label & Rule \\
+\midrule
+Oracle failure, exploit or data artefact (outside sample) & The market is outside the sample because its reported size exceeds \$3bn or its median borrow rate exceeds 100\%, or its bad debt exceeds half of its peak borrowing. \\
+Outside sample & The market's data are plausible but its peak borrowing is below \$10m. \\
+Oracle failure, exploit or data artefact (in sample) & The collateral price in loan units moved by less than 5\% between the median of the ten days before the event and the minimum within three days of it. \\
+Depeg & The collateral is pegged (synthetic or yield dollar, credit or real-world asset, principal token), it fell by more than 5\% around the event, and a month later it remained more than 5\% below its pre-event level. \\
+Depeg (recovered) & As above, but the price returned to within 5\% of its pre-event level a month later. No in-sample event falls here. \\
+Market price fall & The collateral is volatile and fell by more than 5\% around the event. \\
+Ambiguous (manual review) & The rule-based label is overridden after review, with the reason recorded. Two cases: Renzo ezETH (April 2024, intraday depeg understated by daily data) and sNUSD (September 2026, no collateral price in the archive; market wound down with \$290k written off). Both are labelled depegs and flagged. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[ht]
+\centering
+\caption{In-sample bad-debt events over \$10k}\label{tab:events}
+\small
+\begin{tabular}{lllrl}
+\toprule
+Collateral & Loan & First event & Bad debt (\$) & Label \\
+\midrule
+RLP & USDC & 6 June 2026 & 1,181,254 & Depeg \\
+PEPE & USDS & 10 October 2025 & 541,721 & Market price fall \\
+sNUSD & USDC & 26 September 2026 & 290,160 & Depeg (ambiguous) \\
+Mog & USDS & 10 October 2025 & 191,864 & Market price fall \\
+ezETH & WETH & 24 April 2024 & 35,304 & Depeg (ambiguous) \\
+\midrule
+Total & & & 2,240,303 & \\
+\bottomrule
+\end{tabular}
+\tnote{All on Ethereum. PEPE and Mog record bad debt from October 2025 to May 2026.}
+\end{table}
+
+\clearpage
 \begin{thebibliography}{99}
 \bibitem[Acharya et al.(2017)]{Acharya2017} Acharya, V. V., Pedersen, L. H., Philippon, T. and Richardson, M. (2017). Measuring systemic risk. \textit{Review of Financial Studies}, 30(1), 2--47.
 \bibitem[Adrian and Shin(2010)]{AdrianShin2010} Adrian, T. and Shin, H. S. (2010). Liquidity and leverage. \textit{Journal of Financial Intermediation}, 19(3), 418--437.
