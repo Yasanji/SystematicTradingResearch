@@ -13,6 +13,7 @@ The code was written with AI coding assistants under my direction. The research 
 | *Do Local Rebalancing Signals Predict Equity Returns? Evidence from Canada and Australia* (working paper, 2026) | [`index-rebalancing/`](index-rebalancing/) | [PDF](index-rebalancing/ssrn2/Ratnaike_Rebalancing_Canada_Australia_SSRN.pdf) |
 | *Rebuilding an Equity Volatility Surface from Public Data: Reliability and the Variance Risk Premium* ([SSRN](https://papers.ssrn.com/abstract=7664478), 2026) | [`vol/`](vol/) | [SSRN](https://papers.ssrn.com/abstract=7664478) |
 | *The Shape of a Public-Data Volatility Surface: Term-Structure Carry, and the Limits of Measuring Skew* ([SSRN](https://papers.ssrn.com/abstract=7670046), 2026) | [`vol/`](vol/) | [SSRN](https://papers.ssrn.com/abstract=7670046) |
+| *Charging for Risk: A G-SIB-Style Cost-of-Capital Framework for Trading Pods* (working paper, 2026) | [`charging-for-risk/`](charging-for-risk/) | [PDF](charging-for-risk/Ratnaike_Charging_for_Risk.pdf) |
 
 The framework behind the first paper is also available as a small Python package: [signal-testing-framework](https://github.com/Yasanji/signal-testing-framework).
 
@@ -26,6 +27,7 @@ The framework behind the first paper is also available as a small Python package
 | `relative-value/` | Pairs trading in European equities, from screening EURO STOXX 50 pairs to a pre-registered STOXX 600 pairs book with added sleeves | Medium: *From Pairs Trading to a Portfolio in Python*, Parts 1 to 3 |
 | `cftc-positioning/` | Speculator positioning from the CFTC Commitments of Traders reports, used only from its publication date | Working |
 | `option-strategies/` | A pre-registered weekly short iron butterfly on gold, priced from the Cboe gold volatility index | Working |
+| `charging-for-risk/` | A cost-of-capital framework for trading pods that maps the systemic charge onto the G-SIB surcharge, with a calibrated illustration and evidence from 13 Morpho Blue lending markets | Working paper: *Charging for Risk* |
 | `delta1/` | A point-in-time store for dividends, implied dividends and index reviews, used by `vol/` | |
 
 ## Running the code
